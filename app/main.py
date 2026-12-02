@@ -1,0 +1,228 @@
+from collections import Counter
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+import os
+
+from . import analysis, gridtools, library, loudness, setbuilder, sets, waveform
+
+app = FastAPI(title="DJ Assistant")
+STATIC = Path(__file__).parent / "static"
+_cache: list[dict] = []
+
+
+def tracks(reload: bool = False) -> list[dict]:
+    global _cache
+    if reload or not _cache:
+        _cache = library.load_tracks(refresh=True)
+    return _cache
+
+
+def enrich(ts: list[dict]) -> list[dict]:
+    """Junta análise de áudio: energia, e BPM/tom estimados quando o Rekordbox não tem."""
+    cache = analysis.load_cache()
+    energy = analysis.energy_scores(cache)
+    lc = loudness.load_cache()
+    for t in ts:
+        l = lc.get(t["path"]) or {}
+        t["lufs"], t["peak"] = l.get("lufs"), l.get("peak")
+        a = cache.get(t["path"], {})
+        t["available"] = os.path.exists(t["path"])
+        t["analyzed"] = bool(a) and "error" not in a
+        t["energy"] = energy.get(t["path"])
+        t["bpm_estimated"] = t["key_estimated"] = False
+        if t["analyzed"]:
+            if not t["bpm"]:
+                t["bpm"], t["bpm_estimated"] = a["bpm_est"], True
+            if not t["camelot"] and a.get("key_conf", 0) > 0.5:
+                t["camelot"] = library.CAMELOT.get(a["key_est"])
+                t["key"], t["key_estimated"] = a["key_est"], True
+    return ts
+
+
+@app.get("/api/tracks")
+def api_tracks(reload: bool = False):
+    return enrich(tracks(reload))
+
+
+@app.get("/api/loudness/{tid}")
+def api_loudness(tid: str):
+    """LUFS integrado e pico da faixa (mede na hora se ainda não estiver no cache)."""
+    return loudness.get(_track(tid)["path"])
+
+
+@app.post("/api/loudness")
+def api_loudness_all(force: bool = False):
+    started = loudness.job.start([t["path"] for t in tracks()], force)
+    return {"started": started, **loudness.job.status()}
+
+
+@app.get("/api/loudness-status")
+def api_loudness_status():
+    return loudness.job.status()
+
+
+@app.get("/api/playlists")
+def api_playlists():
+    return library.load_playlists()
+
+
+@app.post("/api/analyze")
+def api_analyze(force: bool = False):
+    started = analysis.job.start([t["path"] for t in tracks()], force)
+    return {"started": started, **analysis.job.status()}
+
+
+@app.get("/api/analyze/status")
+def api_analyze_status():
+    return analysis.job.status()
+
+
+@app.get("/api/summary")
+def api_summary():
+    t = enrich(tracks())
+    return {
+        "total": len(t),
+        "offline": sum(1 for x in t if not x["available"]),
+        "analisadas": sum(1 for x in t if x["analyzed"]),
+        "sem_bpm": sum(1 for x in t if not x["bpm"]),
+        "sem_tom": sum(1 for x in t if not x["camelot"]),
+        "sem_genero": sum(1 for x in t if x["genre"] == "Sem gênero"),
+        "generos": Counter(x["genre"] for x in t).most_common(),
+    }
+
+
+@app.get("/api/genres")
+def api_genres():
+    """Gêneros originais do Rekordbox, quantas faixas e para qual gênero estão mapeados."""
+    c = Counter((x["genre_raw"] or "") for x in tracks())
+    return [{"raw": r or "(vazio)", "count": n, "mapped": library.norm_genre(r or None)}
+            for r, n in c.most_common()]
+
+
+@app.post("/api/genres/map")
+def api_genre_map(raw: str = Body(...), genre: str = Body("")):
+    library.save_override(raw, genre)
+    ov = library.load_overrides()
+    for t in tracks():
+        t["genre"] = library.norm_genre(t["genre_raw"], ov)
+    return {"ok": True}
+
+
+def _track(tid: str) -> dict:
+    for t in tracks():
+        if t["id"] == tid:
+            if not os.path.exists(t["path"]):
+                raise HTTPException(404, "arquivo offline")
+            return t
+    raise HTTPException(404, "faixa não encontrada")
+
+
+@app.get("/api/waveform/{tid}")
+def api_waveform(tid: str):
+    return waveform.get_waveform(_track(tid)["path"])
+
+
+SHARE = Path(os.environ["APPDATA"]) / "Pioneer" / "rekordbox" / "share"
+
+
+@app.get("/api/rbinfo/{tid}")
+def api_rbinfo(tid: str):
+    """Beatgrid (do arquivo ANLZ do Rekordbox) e cues (do banco). Somente leitura."""
+    t = next((x for x in tracks() if x["id"] == tid), None)
+    if not t:
+        raise HTTPException(404, "faixa não encontrada")
+    beats = []
+    if t.get("anlz"):
+        dat = (SHARE / t["anlz"].lstrip("/")).with_suffix(".DAT")
+        if dat.exists():
+            from pyrekordbox.anlz import AnlzFile
+            nums, bpms, times = AnlzFile.parse_file(str(dat)).get("beat_grid")
+            beats = [{"n": int(n), "t": round(float(x), 3)} for n, x in zip(nums, times)]
+    return {"beats": beats, "bpm": t["bpm"], "cues": t["cues"]}
+
+
+@app.get("/api/edits/{tid}")
+def api_get_edit(tid: str):
+    return gridtools.load_edits().get(tid)
+
+
+@app.post("/api/edits/{tid}")
+def api_set_edit(tid: str, edit: dict | None = Body(None)):
+    _track(tid)
+    gridtools.save_edit(tid, edit)
+    return {"ok": True}
+
+
+@app.get("/api/suggest/{tid}")
+def api_suggest(tid: str):
+    """Grid e cues sugeridos a partir do áudio (nada é salvo até você confirmar)."""
+    t = _track(tid)
+    grid = gridtools.suggest_grid(t["path"], t["bpm"])
+    return {"grid": grid, "cues": gridtools.suggest_cues(waveform.get_waveform(t["path"]), grid)}
+
+
+@app.get("/api/export.xml")
+def api_export():
+    xml = gridtools.build_xml(tracks(), gridtools.load_edits())
+    gridtools.EXPORT.write_text(xml, encoding="utf8")
+    return Response(xml, media_type="application/xml",
+                    headers={"Content-Disposition": "attachment; filename=rekordbox_export.xml"})
+
+
+@app.post("/api/setbuilder")
+def api_setbuilder(p: dict = Body(...)):
+    return setbuilder.build_set(
+        enrich(tracks()), minutes=float(p.get("minutes") or 60), curve=p.get("curve") or "subida",
+        genres=p.get("genres") or None, bpm_min=p.get("bpm_min") or None, bpm_max=p.get("bpm_max") or None,
+        start_id=p.get("start_id") or None, include_offline=bool(p.get("include_offline")),
+        only_ids=p.get("ids") or None)
+
+
+@app.get("/api/sets")
+def api_sets():
+    return sets.load()
+
+
+@app.post("/api/sets")
+def api_sets_save(p: dict = Body(...)):
+    if not p.get("ids"):
+        raise HTTPException(400, "set vazio")
+    return sets.upsert(p)
+
+
+@app.delete("/api/sets/{sid}")
+def api_sets_delete(sid: str):
+    if not sets.delete(sid):
+        raise HTTPException(404, "set não encontrado")
+    return {"ok": True}
+
+
+@app.post("/api/setbuilder/evaluate")
+def api_set_evaluate(p: dict = Body(...)):
+    return setbuilder.evaluate(enrich(tracks()), [str(i) for i in p.get("ids", [])], p.get("curve") or "subida",
+                               int(p.get("pool") or 0))
+
+
+@app.post("/api/setbuilder/export")
+def api_set_export(p: dict = Body(...)):
+    name, ids = (p.get("name") or "DJ Assistant Set"), [str(i) for i in p.get("ids", [])]
+    xml = gridtools.build_xml(enrich(tracks()), gridtools.load_edits(), (name, ids))
+    return Response(xml, media_type="application/xml",
+                    headers={"Content-Disposition": "attachment; filename=set_rekordbox.xml"})
+
+
+@app.get("/api/audio/{tid}")
+def api_audio(tid: str):
+    return FileResponse(_track(tid)["path"])  # suporta Range (seek no player)
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")

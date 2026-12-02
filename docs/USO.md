@@ -1,0 +1,94 @@
+# Guia de uso
+
+## Visão geral da tela
+
+- **Cabeçalho:** botão ☰ (recolhe o menu), resumo da biblioteca, **Medir LUFS**, **Analisar áudio**, **Recarregar do Rekordbox** e **?** (atalhos).
+- **Menu lateral:** Coleção, **Pastas** (árvore dos arquivos), **Playlists** (do Rekordbox), **Sets salvos** (do app) e, fixas no rodapé, as **Ferramentas** (Montar set e Gêneros). Cada seção recolhe ao clicar no título; ⊞ e ⊟ expandem ou recolhem tudo. O estado é lembrado.
+- **Área principal:** deck no topo (faixa selecionada) e a lista de faixas abaixo.
+
+## Coleção e listas
+
+Colunas: título, artista, BPM, **BPM ref**, tom, gênero, rating, tempo, LUFS, energia e número de cues. Clique no cabeçalho para ordenar. Em uma playlist ou set, a coluna `#` mantém a ordem original.
+
+- **BPM ref**: o BPM dobrado ou dividido para ficar entre 87,5 e 175, só para comparar andamentos (muito comum em Jersey Club e afins). Em laranja = BPM original suspeito (fora de 70–200).
+- Valores com `*` foram **estimados pelo áudio** (o Rekordbox não tinha o dado).
+- Linhas esmaecidas = arquivo **offline**.
+- Filtros: busca, gênero, BPM mínimo/máximo e tom (ex.: `8A,9A`). **✕ limpar filtros** aparece quando há filtro ativo.
+- Clicar numa pasta do menu lista as faixas dela e das subpastas.
+
+## Deck e player
+
+- **Onda colorida por energia**, beatgrid (linhas, o compasso "1" mais forte) e cues. Clique ou arraste para navegar; passe o mouse para ver o tempo.
+- **▶/⏸** toca, **⏮** volta ao início, e o tempo mostra posição / duração.
+- **BPM, Tom, Gênero, Energia e LUFS** da faixa ficam à direita do título.
+- **⚡ Set a partir desta faixa** abre o montador já com esta faixa como abertura.
+
+### Mixer
+
+- **Nivelar** (com alvo de −16 a −10 LUFS): aplica a cada faixa o ganho que a leva ao alvo, limitado a ±12 dB. Vale só para a audição no app.
+- **Knob master**: arraste para cima/baixo (Shift = fino), roda do mouse ou duplo clique para voltar a 0 dB. Vai de −∞ a +6 dB. O botão 🔊 faz o mudo.
+- **Medidor estéreo**: verde até −12 dB, âmbar até −3 dB, vermelho acima. **CLIP** acende e fica aceso até você clicar nele; **LIM** acende quando o limitador atua. O medidor lê o sinal antes do limitador.
+
+## Editor de grid e cues
+
+Abra em **Editor · hot cues, grid e tons** (lembra se ficou aberto). Em qualquer aba, **Salvar edição** grava e **Exportar XML** exporta todas as faixas editadas.
+
+- **Hot Cues:** oito pads A–H. Pad vazio marca no playhead (opção *colar no beat*); pad marcado pula para o cue; × remove. As teclas 1–8 fazem o mesmo. Cues de memória têm coluna própria.
+- **Grid:** BPM com ÷2 e ×2, primeiro beat (±10 ms), "Mover o 1" (muda onde cai o tempo 1), metrônomo, **Sugerir grid + cues do áudio** (revise antes de salvar) e **Voltar ao Rekordbox**.
+- **Tons compatíveis:** roda Camelot; clique numa fatia para filtrar a lista por aquele tom.
+
+As edições ficam em `data/edits.json`. Elas **não alteram o Rekordbox** até você importar o XML.
+
+## Gêneros
+
+A tela **Gêneros** lista as etiquetas de gênero do Rekordbox, com a quantidade de faixas. Informe para qual gênero cada uma deve ser agrupada (ex.: `Jersey` e `JerseyClub` → `Jersey Club`). Salva ao sair do campo.
+
+## Montar set
+
+Parâmetros:
+
+- **Origem das faixas:** biblioteca inteira, uma playlist ou um set salvo.
+- **Duração**, com atalhos de 30 min a 2 h.
+- **Curva de energia:** Subida, Ondas, Pico no meio ou Constante.
+- **BPM** mínimo e máximo.
+- **Gêneros:** chips com a quantidade de faixas elegíveis. Só aparecem gêneros que têm faixa elegível. Nenhum chip marcado = todos.
+- **Incluir faixas offline** e **abrir com** a faixa selecionada.
+
+A caixa de pool mostra quantas faixas estão elegíveis e quanto tempo de música isso dá. Se o pool não cobre a duração pedida, o set terá menos faixas.
+
+Resultado:
+
+- Quadros com faixas, duração, pool e **% de transições** (verde ≥ 80%, âmbar ≥ 60%, vermelho abaixo).
+- Gráfico de energia (tracejado = curva alvo, azul = energia real).
+- Tabela com tempo por faixa e **acumulado**. Transições problemáticas ficam em laranja.
+- **Arraste ⋮⋮ para reordenar** e **×** para remover; as transições e os totais são recalculados.
+- **💾 Salvar set** guarda o set no app; ele aparece em **Sets salvos**. Um set salvo pode ser reaberto (**Editar no montador**), renomeado, excluído ou exportado. **Outra variação** ignora a faixa de abertura e escolhe outro caminho.
+
+Atalhos para começar um set: botão **⚡ Set a partir desta faixa** (no deck), e **⚡ Montar set com esta lista** ou **Abrir como set** (barra da tabela, ao abrir uma playlist). O primeiro monta e reordena só com as faixas da lista; o segundo abre a lista na mesma ordem para você ajustar.
+
+## Levar o resultado para o Rekordbox
+
+1. Gere o XML: **Exportar playlist (rekordbox.xml)** no montador, **Exportar esta lista (XML)** numa lista aberta, ou **Exportar XML** no editor (faixas editadas).
+2. No Rekordbox, aponte a biblioteca XML nas preferências (em *Avançado › Banco de dados › rekordbox xml*; os nomes dos menus variam conforme a versão) e importe a playlist ou as faixas pela árvore "rekordbox xml".
+3. **Faça backup da biblioteca antes**.
+
+O app não carrega faixas nos decks do Rekordbox: depois de importar, arraste a faixa da playlist para o deck.
+
+## Atalhos
+
+| Tecla | Ação |
+|---|---|
+| ↑ ↓ | faixa anterior / próxima |
+| Espaço | tocar / pausar |
+| Enter | tocar do início |
+| 1–8 | hot cues A–H |
+| Shift + ↑ ↓ | volume master |
+| B | mostrar / ocultar o menu lateral |
+| ? | ajuda de atalhos · Esc fecha |
+| duplo clique | toca a faixa |
+
+## Análise e medições
+
+- **Analisar áudio** calcula, para as faixas online, a energia (1–10, por ranking dentro da sua própria biblioteca), e BPM/tom estimados.
+- **Medir LUFS** mede o loudness integrado e o pico de todas as faixas online, em segundo plano. Ao selecionar uma faixa sem medida, ela é medida na hora.
+- Os resultados ficam em cache e só são refeitos se o arquivo mudar (LUFS) ou se você pedir.

@@ -1,0 +1,19 @@
+﻿# ambiente e caches
+.venv/
+__pycache__/
+*.pyc
+
+# dados do usuário (descrevem a sua biblioteca: nunca versionar)
+data/
+
+# temporários e logs
+*.log
+*.tmp
+_test.html
+_shot.html
+
+# editor / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
