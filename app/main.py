@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 import os
 
-from . import analysis, gridtools, library, loudness, setbuilder, sets, waveform
+from . import analysis, folders, gridtools, library, loudness, setbuilder, sets, waveform
 
 app = FastAPI(title="DJ Assistant")
 STATIC = Path(__file__).parent / "static"
@@ -17,8 +17,38 @@ _cache: list[dict] = []
 def tracks(reload: bool = False) -> list[dict]:
     global _cache
     if reload or not _cache:
-        _cache = library.load_tracks(refresh=True)
+        rb = library.load_tracks(refresh=True)
+        known = {t["path"].lower() for t in rb}
+        _cache = rb + [t for t in folders.scan() if t["path"].lower() not in known]
     return _cache
+
+
+@app.get("/api/fs")
+def api_fs(path: str = ""):
+    try:
+        return folders.browse(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/folders")
+def api_folders():
+    return folders.load_folders()
+
+
+@app.post("/api/folders")
+def api_folder_add(path: str = Body(..., embed=True)):
+    try:
+        folders.add_folder(path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"folders": folders.load_folders(), "total": len(tracks(reload=True))}
+
+
+@app.delete("/api/folders")
+def api_folder_del(path: str):
+    folders.remove_folder(path)
+    return {"folders": folders.load_folders(), "total": len(tracks(reload=True))}
 
 
 def enrich(ts: list[dict]) -> list[dict]:
@@ -213,6 +243,25 @@ def api_set_export(p: dict = Body(...)):
     xml = gridtools.build_xml(enrich(tracks()), gridtools.load_edits(), (name, ids))
     return Response(xml, media_type="application/xml",
                     headers={"Content-Disposition": "attachment; filename=set_rekordbox.xml"})
+
+
+@app.post("/api/setbuilder/export-vdj")
+def api_set_export_vdj(p: dict = Body(...)):
+    """Playlist para o VirtualDJ: .m3u (universal) ou .vdjfolder (lista nativa)."""
+    from xml.sax.saxutils import quoteattr
+    by_id = {t["id"]: t for t in tracks()}
+    ts = [by_id[str(i)] for i in p.get("ids", []) if str(i) in by_id]
+    win = lambda t: t["path"].replace("/", "\\")
+    if p.get("format") == "vdjfolder":
+        body = "\n".join(f"  <song path={quoteattr(win(t))} idx=\"{n}\" />" for n, t in enumerate(ts))
+        text = f'<?xml version="1.0" encoding="UTF-8"?>\n<VirtualFolder noDuplicates="no">\n{body}\n</VirtualFolder>\n'
+        return Response(text, media_type="application/xml",
+                        headers={"Content-Disposition": "attachment; filename=set.vdjfolder"})
+    lines = ["#EXTM3U"]
+    for t in ts:
+        lines += [f"#EXTINF:{int(t.get('duration') or 0)},{t.get('artist') or ''} - {t.get('title') or ''}", win(t)]
+    return Response("\n".join(lines) + "\n", media_type="audio/x-mpegurl; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=set.m3u8"})
 
 
 @app.get("/api/audio/{tid}")

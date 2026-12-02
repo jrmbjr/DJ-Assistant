@@ -86,7 +86,9 @@ def load_playlists() -> list[dict]:
 
 
 def load_tracks(refresh: bool = True) -> list[dict]:
-    if refresh or not COPY_DB.exists():
+    if not SRC_DB.exists() and not COPY_DB.exists():
+        return []  # conta sem Rekordbox: só as pastas importadas
+    if SRC_DB.exists() and (refresh or not COPY_DB.exists()):
         refresh_copy()
     db = Rekordbox6Database(path=str(COPY_DB))
     cues: dict[str, list] = {}

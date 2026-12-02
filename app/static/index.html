@@ -168,9 +168,20 @@
   <span class="stats" id="stats">carregando…</span>
   <button id="measure" style="margin-left:auto" title="Mede o LUFS (volume percebido) de todas as faixas online">Medir LUFS</button>
   <button id="analyze">Analisar áudio</button>
+  <button id="importBtn" title="Escolher pastas do computador para importar">Importar pasta</button>
   <button id="reload">Recarregar do Rekordbox</button>
   <button id="helpBtn" title="Atalhos de teclado (?)">?</button>
 </header>
+<div id="imp" style="position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:95">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 22px;width:640px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;gap:10px">
+    <h4 style="margin:0;font-size:15px">Importar pastas de músicas</h4>
+    <div style="display:flex;gap:6px"><button id="impUp">⬆ Subir</button><input id="impPath" style="flex:1" placeholder="Cole um caminho e tecle Enter"></div>
+    <div id="impList" style="flex:1;min-height:180px;max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:6px"></div>
+    <div style="display:flex;gap:8px;align-items:center"><span id="impInfo" class="sub" style="margin:0;flex:1"></span><button id="impAdd" class="big" style="flex:none" disabled>Importar esta pasta</button></div>
+    <div><b style="font-size:12px">Pastas importadas</b><div id="impDone" style="font-size:12px;margin-top:4px"></div></div>
+    <div style="text-align:right"><button id="impClose">Fechar</button></div>
+  </div>
+</div>
 <div class="app">
 <aside>
   <div id="sideScroll">
@@ -229,6 +240,8 @@
         <button id="sSave" class="primary" title="Guarda este set no app; ele aparece em Sets salvos no menu">💾 Salvar set</button>
         <button id="sSaveNew" style="display:none">Salvar como novo</button>
         <button id="sExport">Exportar playlist (rekordbox.xml)</button>
+        <button id="sExportVdj" title="Playlist .m3u8 para o VirtualDJ">VirtualDJ (.m3u8)</button>
+        <button id="sExportVdjF" title="Lista nativa do VirtualDJ">VirtualDJ (.vdjfolder)</button>
         <span class="legend" id="sSaved"></span>
       </div>
     </div>
@@ -313,6 +326,7 @@
     <input id="bmax" type="number" placeholder="BPM máx">
     <input id="camelot" placeholder="Tom (ex: 8A,9A)" size="14">
     <strong id="plName"></strong>
+    <button id="plExportVdj" title="Playlist .m3u8 para o VirtualDJ (ordem mostrada)">VirtualDJ (.m3u8)</button>
     <button id="plExport" style="display:none" title="Gera um rekordbox.xml só com as faixas desta lista (na ordem mostrada)">Exportar esta lista (XML)</button>
     <button id="plOpen" style="display:none" title="Abre este set no montador para continuar editando">Editar no montador</button>
     <button id="plRename" style="display:none">Renomear</button>
@@ -470,7 +484,7 @@ function render() {
   const inDir = t => { const d = dirOf(t.path); return d === dirSel || d.startsWith(dirSel + "/"); };
   let base = pl ? pl.tracks.map(i => byId.get(i)).filter(Boolean) : dirSel ? all.filter(inDir) : all.slice();
   base.forEach(t => { t.ncue = (t.cues || []).length; t.bpmn = t.bpm ? foldBpm(t.bpm) : null; });
-  $("plName").textContent = pl ? (pl.saved ? "⚡ " : "♫ ") + pl.name : dirSel ? "📁 " + dirSel.split("/").slice(-2).join("/") : ""; $("plExport").style.display = pl ? "" : "none";
+  $("plName").textContent = pl ? (pl.saved ? "⚡ " : "♫ ") + pl.name : dirSel ? "📁 " + dirSel.split("/").slice(-2).join("/") : ""; $("plExport").style.display = pl ? "" : "none"; $("plExportVdj").style.display = pl ? "" : "none";
   ["plOpen", "plRename", "plDel"].forEach(id => $(id).style.display = pl && pl.saved ? "" : "none");
   ["plBuild", "plAsSet"].forEach(id => $(id).style.display = pl ? "" : "none");
   let rows = base.map((t, i) => (t._n = i + 1, t)).filter(t =>
@@ -949,6 +963,15 @@ $("plExport").onclick = async () => {
     body: JSON.stringify({name: p.name, ids: view.map(t => t.id)})});
   const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = p.name.replace(/[^\w-]+/g, "_") + ".xml"; a.click(); toast("XML exportado — importe no Rekordbox (rekordbox xml)");
 };
+async function exportVdj(name, ids, format) {
+  const r = await fetch("/api/setbuilder/export-vdj", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ids, format})});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
+  a.download = ((name || "set").replace(/[^\w-]+/g, "_")) + (format === "vdjfolder" ? ".vdjfolder" : ".m3u8"); a.click();
+  toast(format === "vdjfolder" ? "Salve em Documentos\\VirtualDJ\\Folders para aparecer na lista do VirtualDJ" : "Playlist exportada — arraste o .m3u8 para o VirtualDJ");
+}
+$("plExportVdj").onclick = () => { const p = curList(); if (p) exportVdj(p.name, view.map(t => t.id), "m3u"); };
+$("sExportVdj").onclick = () => exportVdj($("sName").value, curSet.map(t => t.id), "m3u");
+$("sExportVdjF").onclick = () => exportVdj($("sName").value, curSet.map(t => t.id), "vdjfolder");
 $("sGo").onclick = () => buildSet(false);
 $("sRegen").onclick = () => buildSet(true);
 $("sExport").onclick = async () => {
@@ -977,6 +1000,37 @@ $("measure").onclick = async () => {
   }, 1500);
 };
 $("reload").onclick = async () => { await load(true); loadGenres(); };
+
+// ---------- importar pastas do computador ----------
+let impCur = "";
+async function impGo(path) {
+  const r = await fetch("/api/fs?path=" + encodeURIComponent(path));
+  if (!r.ok) { toast((await r.json()).detail || "erro", true); return; }
+  const d = await r.json(); impCur = d.path; $("impPath").value = d.path;
+  $("impUp").disabled = !d.path;
+  $("impList").innerHTML = d.dirs.map(x => `<div class="si" data-p="${esc(x.path)}">📁 ${esc(x.name)}</div>`).join("") || '<div class="sub" style="padding:12px">Sem subpastas</div>';
+  $("impList").querySelectorAll(".si").forEach(el => el.onclick = () => impGo(el.dataset.p));
+  $("impInfo").textContent = d.path ? `${d.audio} arquivo(s) de áudio nesta pasta (subpastas também serão importadas)` : "Escolha uma unidade ou atalho";
+  $("impAdd").disabled = !d.path;
+}
+async function impDone(list) {
+  $("impDone").innerHTML = list.map(p => `<div>${esc(p)} <a data-r="${esc(p)}" style="color:#f87171;cursor:pointer">remover</a></div>`).join("") || '<span class="sub" style="margin:0">nenhuma</span>';
+  $("impDone").querySelectorAll("a").forEach(a => a.onclick = async () => {
+    const r = await (await fetch("/api/folders?path=" + encodeURIComponent(a.dataset.r), {method: "DELETE"})).json();
+    impDone(r.folders); await load(); toast("Pasta removida");
+  });
+}
+$("importBtn").onclick = async () => { $("imp").style.display = "flex"; impDone(await (await fetch("/api/folders")).json()); impGo(""); };
+$("impClose").onclick = () => { $("imp").style.display = "none"; };
+$("impUp").onclick = () => impGo(impCur ? (impCur.replace(/[\\\/]+$/, "").split(/[\\\/]/).slice(0, -1).join("\\") || "").replace(/^([A-Za-z]:)$/, "$1\\") : "");
+$("impPath").onkeydown = e => { if (e.key === "Enter") impGo($("impPath").value.trim()); };
+$("impAdd").onclick = async () => {
+  $("impAdd").disabled = true; $("impInfo").textContent = "Importando… (pode demorar em pastas grandes)";
+  const r = await fetch("/api/folders", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({path: impCur})});
+  const d = await r.json();
+  if (!r.ok) { toast(d.detail || "erro", true); } else { impDone(d.folders); await load(); loadGenres(); toast(`Importado — ${d.total} faixas na coleção`); }
+  $("impAdd").disabled = false; impGo(impCur);
+};
 
 const CANON = ["Breakcore","Techno","Hard Techno","Breakbeat","Electro","Jungle","Drum & Bass","Jersey Club","Funk","Grime","Gabber","Hardcore","Frenchcore","Hardstyle","Trance","Footwork"];
 async function loadGenres() {

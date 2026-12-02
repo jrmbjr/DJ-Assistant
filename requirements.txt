@@ -4,3 +4,4 @@ pyrekordbox
 librosa
 soundfile
 pyloudnorm
+mutagen
