@@ -14,7 +14,17 @@ Colunas: título, artista, BPM, **BPM ref**, tom, gênero, rating, tempo, LUFS, 
 - Valores com `*` foram **estimados pelo áudio** (o Rekordbox não tinha o dado).
 - Linhas esmaecidas = arquivo **offline**.
 - Filtros: busca, gênero, BPM mínimo/máximo e tom (ex.: `8A,9A`). **✕ limpar filtros** aparece quando há filtro ativo.
-- Clicar numa pasta do menu lista as faixas dela e das subpastas.
+- **Pastas** mostra os diretórios reais do computador (Música, Downloads, Desktop, Documentos e os discos), carregados ao abrir cada um. O número ao lado é quantas faixas da coleção estão na pasta. Clicar numa pasta lista as faixas dela e das subpastas.
+
+## Importar pastas de música
+
+Para trazer músicas que não estão no Rekordbox:
+
+1. **Importar pasta** (cabeçalho): navegue pelas pastas, ou cole um caminho e tecle Enter, e clique em **Importar esta pasta**. Ou clique numa pasta no menu lateral e use **Importar esta pasta** na barra da lista.
+2. As subpastas entram junto. O app lê as tags (título, artista, gênero, BPM, tom) em segundo plano e mostra o andamento no topo; você pode continuar usando o app.
+3. Para tirar uma pasta, use **remover** na lista "Pastas importadas". Isso só tira as faixas do app, nenhum arquivo é apagado.
+
+Cuidado com pastas de samples ou projetos: cada arquivo de áudio vira uma faixa da coleção. Importe só as pastas de música. Faixas importadas não têm cues nem beatgrid do Rekordbox; o BPM e o tom podem ser estimados com **Analisar áudio**.
 
 ## Deck e player
 
@@ -47,7 +57,7 @@ A tela **Gêneros** lista as etiquetas de gênero do Rekordbox, com a quantidade
 
 Parâmetros:
 
-- **Origem das faixas:** biblioteca inteira, uma playlist ou um set salvo.
+- **Origem das faixas:** biblioteca inteira (nada marcado) ou **uma ou mais** origens marcadas: playlists, sets salvos e pastas. As faixas são somadas sem repetir. Aparecem como pastas as importadas e as que você clicou no menu lateral nesta sessão.
 - **Duração**, com atalhos de 30 min a 2 h.
 - **Curva de energia:** Subida, Ondas, Pico no meio ou Constante.
 - **BPM** mínimo e máximo.
@@ -58,7 +68,7 @@ A caixa de pool mostra quantas faixas estão elegíveis e quanto tempo de músic
 
 Resultado:
 
-- Quadros com faixas, duração, pool e **% de transições** (verde ≥ 80%, âmbar ≥ 60%, vermelho abaixo).
+- Quadros com faixas, duração, pool e **% de transições** (verde ≥ 80%, âmbar ≥ 60%, vermelho abaixo). Com um set na tela, **trocar a curva de energia remonta o set** e já mostra a nova taxa; se você mexeu na ordem ou o set é salvo, o app pergunta antes.
 - Gráfico de energia (tracejado = curva alvo, azul = energia real).
 - Tabela com tempo por faixa e **acumulado**. Transições problemáticas ficam em laranja.
 - **Arraste ⋮⋮ para reordenar** e **×** para remover; as transições e os totais são recalculados.
@@ -73,6 +83,15 @@ Atalhos para começar um set: botão **⚡ Set a partir desta faixa** (no deck),
 3. **Faça backup da biblioteca antes**.
 
 O app não carrega faixas nos decks do Rekordbox: depois de importar, arraste a faixa da playlist para o deck.
+
+## Levar o resultado para o VirtualDJ
+
+Use **VirtualDJ (.vdjfolder)** no montador, ou **VirtualDJ (.m3u8)** no montador e em qualquer lista aberta.
+
+1. Copie o `.vdjfolder` para `%LOCALAPPDATA%\VirtualDJ\MyLists` **da conta do Windows que usa o VirtualDJ** (ex.: `C:\Users\<conta>\AppData\Local\VirtualDJ\MyLists`).
+2. Feche e abra o VirtualDJ: a lista aparece em **Minhas listas**.
+
+O `.m3u8` é a alternativa universal, mas o navegador de arquivos do VirtualDJ não lista arquivos de playlist como faixas; prefira o `.vdjfolder`. Os caminhos gravados são os dos arquivos neste computador, e a conta que roda o VirtualDJ precisa ter permissão de leitura nas pastas das músicas.
 
 ## Atalhos
 

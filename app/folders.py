@@ -46,9 +46,9 @@ def browse(path: str = "") -> dict:
     """Lista subpastas para o seletor. Sem caminho: unidades de disco e atalhos do usuário."""
     if not path:
         home = Path.home()
-        roots = [{"name": f"{n} ({home / n})", "path": str(home / n)}
+        roots = [{"name": n, "path": str(home / n)}
                  for n in ("Music", "Downloads", "Desktop", "Documents") if (home / n).is_dir()]
-        roots += [{"name": f"{d}:\\", "path": f"{d}:\\"} for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
+        roots += [{"name": f"Disco {d}:", "path": f"{d}:\\"} for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
         return {"path": "", "parent": None, "dirs": roots, "audio": 0}
     p = Path(path)
     if not p.is_dir():
@@ -92,46 +92,59 @@ def _num(v):
         return None
 
 
-def scan() -> list[dict]:
-    """Varre as pastas importadas; tags são lidas uma vez e guardadas em cache (por data de modificação)."""
+def _save_cache(cache: dict) -> None:
+    DATA.mkdir(exist_ok=True)
+    META_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf8")
+
+
+def scan(progress=None) -> list[dict]:
+    """Varre as pastas importadas; tags são lidas uma vez e guardadas em cache (por data de modificação).
+    Roda em segundo plano; `progress(feitos, total)` informa o andamento e o cache é salvo aos poucos."""
     cache = json.loads(META_CACHE.read_text(encoding="utf8")) if META_CACHE.exists() else {}
-    out, dirty, seen = [], False, set()
+    paths, seen = [], set()
     for folder in load_folders():
         for root, _, files in os.walk(folder):
             for name in files:
-                if os.path.splitext(name)[1].lower() not in AUDIO_EXT:
-                    continue
                 full = os.path.join(root, name)
-                if full in seen:
-                    continue
-                seen.add(full)
-                try:
-                    mt = os.path.getmtime(full)
-                except OSError:
-                    continue
-                c = cache.get(full)
-                if not c or c.get("mt") != mt:
-                    c = {"mt": mt, **_tags(full)}
-                    cache[full] = c
-                    dirty = True
-                stem = os.path.splitext(name)[0]
-                key = c.get("key")
-                out.append({
-                    "id": "f" + hashlib.md5(full.lower().encode("utf8")).hexdigest()[:10],
-                    "title": c.get("title") or stem,
-                    "artist": c.get("artist") or "",
-                    "bpm": _num(c.get("bpm")),
-                    "key": key,
-                    "camelot": CAMELOT.get(key) if key else None,
-                    "genre_raw": c.get("genre"),
-                    "genre": norm_genre(c.get("genre")),
-                    "rating": 0,
-                    "duration": c.get("duration") or 0,
-                    "path": full.replace("\\", "/"),
-                    "anlz": None,
-                    "cues": [],
-                })
+                if os.path.splitext(name)[1].lower() in AUDIO_EXT and full not in seen:
+                    seen.add(full)
+                    paths.append(full)
+    out, dirty = [], 0
+    if progress:
+        progress(0, len(paths))
+    for n, full in enumerate(paths, 1):
+        name = os.path.basename(full)
+        try:
+            mt = os.path.getmtime(full)
+        except OSError:
+            continue
+        c = cache.get(full)
+        if not c or c.get("mt") != mt:
+            c = {"mt": mt, **_tags(full)}
+            cache[full] = c
+            dirty += 1
+            if dirty % 300 == 0:
+                _save_cache(cache)
+        if progress and n % 50 == 0:
+            progress(n, len(paths))
+        key = c.get("key")
+        out.append({
+            "id": "f" + hashlib.md5(full.lower().encode("utf8")).hexdigest()[:10],
+            "title": c.get("title") or os.path.splitext(name)[0],
+            "artist": c.get("artist") or "",
+            "bpm": _num(c.get("bpm")),
+            "key": key,
+            "camelot": CAMELOT.get(key) if key else None,
+            "genre_raw": c.get("genre"),
+            "genre": norm_genre(c.get("genre")),
+            "rating": 0,
+            "duration": c.get("duration") or 0,
+            "path": full.replace("\\", "/"),
+            "anlz": None,
+            "cues": [],
+        })
     if dirty:
-        DATA.mkdir(exist_ok=True)
-        META_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf8")
+        _save_cache(cache)
+    if progress:
+        progress(len(paths), len(paths))
     return out

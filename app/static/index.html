@@ -90,6 +90,12 @@
   .sform h4 { margin:0; font-size:15px; } .fld { display:flex; flex-direction:column; gap:6px; }
   .fld label.t { font-size:10px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; }
   .presets { display:flex; gap:4px; margin-left:auto; } .presets button { padding:3px 8px; font-size:12px; }
+  .srcbox { border:1px solid var(--line); border-radius:6px; background:var(--panel2); } .srcbox summary { padding:8px 10px; cursor:pointer; user-select:none; }
+  #sSrcList { max-height:240px; overflow:auto; border-top:1px solid var(--line); padding:4px 0; }
+  #sSrcList h5 { margin:8px 10px 2px; font-size:10px; text-transform:uppercase; color:var(--mut); font-weight:600; }
+  #sSrcList label { display:flex; gap:8px; align-items:center; padding:3px 10px; cursor:pointer; font-size:12.5px; } #sSrcList label:hover { background:var(--sel); }
+  #sSrcList label span.n { margin-left:auto; color:var(--mut); } #sSrcList label span.t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .srcact { padding:6px 10px; border-top:1px solid var(--line); font-size:11px; } .srcact a { color:var(--acc); cursor:pointer; }
   .curves { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   .ccard { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px; border:1px solid var(--line); border-radius:6px; cursor:pointer; color:var(--mut); font-size:11px; background:var(--panel2); }
   .ccard:hover { border-color:var(--acc); } .ccard.on { border-color:var(--acc); color:var(--acc); background:var(--sel); }
@@ -214,7 +220,9 @@
     <div class="card sform">
       <h4>Montar set</h4>
       <div class="fld"><label class="t">Origem das faixas</label>
-        <select id="sSrc" title="Monte o set só com as faixas de uma playlist ou set salvo"><option value="">Biblioteca inteira</option></select></div>
+        <details id="sSrcBox" class="srcbox"><summary id="sSrcSum">Biblioteca inteira</summary>
+          <div id="sSrcList"></div>
+          <div class="srcact"><a id="sSrcClear">Limpar seleção (usar a biblioteca inteira)</a></div></details></div>
       <div class="fld"><label class="t">Duração</label>
         <div class="btnrow"><input id="sMin" type="number" value="60" min="10" step="5" style="width:78px"> min
           <span class="presets"><button data-min="30">30</button><button data-min="45">45</button><button data-min="60">60</button><button data-min="90">90</button><button data-min="120">2h</button></span></div></div>
@@ -326,6 +334,7 @@
     <input id="bmax" type="number" placeholder="BPM máx">
     <input id="camelot" placeholder="Tom (ex: 8A,9A)" size="14">
     <strong id="plName"></strong>
+    <button id="dirImport" style="display:none" title="Traz para a coleção os arquivos de áudio desta pasta e subpastas">Importar esta pasta</button>
     <button id="plExportVdj" title="Playlist .m3u8 para o VirtualDJ (ordem mostrada)">VirtualDJ (.m3u8)</button>
     <button id="plExport" style="display:none" title="Gera um rekordbox.xml só com as faixas desta lista (na ordem mostrada)">Exportar esta lista (XML)</button>
     <button id="plOpen" style="display:none" title="Abre este set no montador para continuar editando">Editar no montador</button>
@@ -389,6 +398,8 @@ async function load(reload=false) {
   $("genre").innerHTML = '<option value="">Todos os gêneros</option>' +
     s.generos.map(([g,n]) => `<option value="${esc(g)}">${esc(g)} (${n})</option>`).join("");
   $("nAll").textContent = all.length;
+  await fsInit();
+  try { impFolders = await (await fetch("/api/folders")).json(); } catch (e) { impFolders = []; }
   await loadPlaylists();
   render(); refreshSet();
 }
@@ -423,12 +434,14 @@ function buildDirs() {
 function renderSide() {
   const ids = new Set(all.map(t => t.id));
   // pastas de arquivos
-  dirRoot = buildDirs();
-  const dnode = (n, d) => { const open = expDir.has(n.path), has = n.kids.size > 0, short = n.name.split("/").slice(-2).join("/");
-    return `<div class="si ${dirSel === n.path ? "on" : ""}" data-dir="${esc(n.path)}" style="padding-left:${8 + d * 14}px" title="${esc(n.path)}">
-      <span class="car" data-tog="${esc(n.path)}">${has ? (open ? "▾" : "▸") : ""}</span>📁 ${esc(short)}<span class="n">${n.count}</span></div>`
-      + (has && open ? [...n.kids.values()].sort((a, b) => a.name.localeCompare(b.name)).map(c => dnode(c, d + 1)).join("") : ""); };
-  $("dirTree").innerHTML = [...dirRoot.kids.values()].sort((a, b) => a.name.localeCompare(b.name)).map(c => dnode(c, 0)).join("") || '<div class="si stats">sem arquivos</div>';
+  // árvore REAL de pastas do computador (carregada sob demanda); o número = faixas da coleção dentro dela
+  const lows = all.map(t => t.path.toLowerCase());
+  const dnode = (n, d) => { const p = n.path, np = fsNorm(p).toLowerCase(), open = expDir.has(p), kids = fsKids.get(p);
+    const c = lows.reduce((a, x) => a + (x.startsWith(np + "/") ? 1 : 0), 0);
+    return `<div class="si ${dirSel && dirSel.toLowerCase() === np ? "on" : ""}" data-dir="${esc(p)}" style="padding-left:${8 + d * 14}px" title="${esc(p)}">
+      <span class="car" data-tog="${esc(p)}">${open ? "▾" : "▸"}</span>📁 ${esc(n.name)}${c ? `<span class="n">${c}</span>` : ""}</div>`
+      + (open && kids ? kids.map(k => dnode(k, d + 1)).join("") : ""); };
+  $("dirTree").innerHTML = (fsKids.get("") || []).map(c => dnode(c, 0)).join("") || '<div class="si stats">carregando pastas…</div>';
   // playlists
   const kids = p => playlists.filter(x => x.parent === (p ? p.id : null));
   const pnode = (p, d) => { const folder = p.attr === 1, open = !collPl.has(p.id);
@@ -445,21 +458,40 @@ function renderSide() {
   $("tabLib").classList.toggle("on", !plSel && !dirSel && !$("libPane").classList.contains("hide"));
 }
 
+const fsKids = new Map(), fsNorm = p => p.replace(/\\/g, "/").replace(/\/+$/, "");
+async function fsLoad(p) {
+  if (fsKids.has(p)) return;
+  try { const r = await fetch("/api/fs?path=" + encodeURIComponent(p)); fsKids.set(p, r.ok ? (await r.json()).dirs : []); } catch (e) { fsKids.set(p, []); }
+}
+let scanWatch = null;
+function watchScan() {   // acompanha a leitura das pastas importadas (feita em segundo plano no servidor)
+  if (scanWatch) return;
+  scanWatch = setInterval(async () => {
+    let s; try { s = await (await fetch("/api/folders/status")).json(); } catch (e) { return; }
+    if (s.running) { $("stats").textContent = `Lendo pastas importadas… ${s.done}/${s.total}`; return; }
+    clearInterval(scanWatch); scanWatch = null; await load(); loadGenres(); toast(`Pastas lidas — ${all.length} faixas na coleção`);
+  }, 2000);
+}
+async function fsInit() {
+  await fsLoad("");
+  await Promise.all(JSON.parse(localStorage.getItem("dj.expDir") || "[]").filter(p => /^[A-Za-z]:/.test(p)).map(fsLoad));
+  renderSide();
+  try { if ((await (await fetch("/api/folders/status")).json()).running) watchScan(); } catch (e) {}
+}
 function bulk(what) {
-  const dirs = []; (function walk(n) { for (const c of n.kids.values()) { if (c.kids.size) dirs.push(c.path); walk(c); } })(dirRoot);
   const folders = playlists.filter(p => p.attr === 1).map(p => p.id);
-  if (what === "dir:open") dirs.forEach(p => expDir.add(p)); else if (what === "dir:close") expDir.clear();
+  if (what === "dir:open") [...fsKids.keys()].filter(Boolean).forEach(p => expDir.add(p)); else if (what === "dir:close") expDir.clear();
   else if (what === "pl:open") collPl.clear(); else if (what === "pl:close") folders.forEach(i => collPl.add(i));
   expDir.save(); collPl.save(); renderSide();
 }
 
-$("sideScroll").onclick = e => {
+$("sideScroll").onclick = async e => {
   const a = e.target.closest("[data-all]"); if (a) return bulk(a.dataset.all);
   const sec = e.target.closest("[data-sec]"); if (sec) { collSec.flip(sec.dataset.sec); return renderSide(); }
-  const tg = e.target.closest("[data-tog]"); if (tg) { expDir.flip(tg.dataset.tog); return renderSide(); }
+  const tg = e.target.closest("[data-tog]"); if (tg) { expDir.flip(tg.dataset.tog); if (expDir.has(tg.dataset.tog)) await fsLoad(tg.dataset.tog); return renderSide(); }
   const tp = e.target.closest("[data-togpl]"); if (tp) { collPl.flip(tp.dataset.togpl); return renderSide(); }
   const d = e.target.closest("[data-dir]");
-  if (d) { dirSel = d.dataset.dir; plSel = null; sortK = "title"; sortDir = 1; tab("lib"); return render(); }
+  if (d) { dirSel = fsNorm(d.dataset.dir); knownDirs.add(dirSel); plSel = null; sortK = "title"; sortDir = 1; tab("lib"); return render(); }
   const st = e.target.closest("[data-set]");
   if (st) { plSel = st.dataset.set; dirSel = null; sortK = "__n"; sortDir = 1; tab("lib"); return render(); }
   const el = e.target.closest("[data-pl]"); if (!el) return;
@@ -481,10 +513,10 @@ function render() {
   const filtering = !!(q || g || camelot.length || $("bmin").value || $("bmax").value);
   const pl = curList();
   const byId = new Map(all.map(t => [t.id, t]));
-  const inDir = t => { const d = dirOf(t.path); return d === dirSel || d.startsWith(dirSel + "/"); };
+  const inDir = t => { const d = dirOf(t.path).toLowerCase(), s = dirSel.toLowerCase(); return d === s || d.startsWith(s + "/"); };
   let base = pl ? pl.tracks.map(i => byId.get(i)).filter(Boolean) : dirSel ? all.filter(inDir) : all.slice();
   base.forEach(t => { t.ncue = (t.cues || []).length; t.bpmn = t.bpm ? foldBpm(t.bpm) : null; });
-  $("plName").textContent = pl ? (pl.saved ? "⚡ " : "♫ ") + pl.name : dirSel ? "📁 " + dirSel.split("/").slice(-2).join("/") : ""; $("plExport").style.display = pl ? "" : "none"; $("plExportVdj").style.display = pl ? "" : "none";
+  $("plName").textContent = pl ? (pl.saved ? "⚡ " : "♫ ") + pl.name : dirSel ? "📁 " + dirSel.split("/").slice(-2).join("/") : ""; $("plExport").style.display = pl ? "" : "none"; $("plExportVdj").style.display = pl ? "" : "none"; $("dirImport").style.display = dirSel ? "" : "none";
   ["plOpen", "plRename", "plDel"].forEach(id => $(id).style.display = pl && pl.saved ? "" : "none");
   ["plBuild", "plAsSet"].forEach(id => $(id).style.display = pl ? "" : "none");
   let rows = base.map((t, i) => (t._n = i + 1, t)).filter(t =>
@@ -503,7 +535,7 @@ function render() {
     <td><span class="tag">${esc(t.genre)}</span></td><td class="star c-opt">${"★".repeat(t.rating/51|0)}</td>
     <td class="num">${dur(t.duration)}</td><td class="num" title="${t.peak != null ? "pico " + t.peak + " dBFS" : ""}">${t.lufs ?? ""}</td><td class="num c-opt" title="${t.available ? "" : "arquivo offline"}">${t.energy ?? (t.available ? "—" : "offline")}</td>
     <td class="num c-opt">${t.ncue || ""}</td></tr>`).join("")
-    || `<tr><td colspan="12" class="emptyrow">Nenhuma faixa ${filtering ? "com esses filtros. <a id=\"clearF2\">Limpar filtros</a>" : "nesta lista"}.</td></tr>`;
+    || `<tr><td colspan="12" class="emptyrow">Nenhuma faixa ${filtering ? "com esses filtros. <a id=\"clearF2\">Limpar filtros</a>" : dirSel ? "desta pasta na coleção. Clique em <b>Importar esta pasta</b> na barra acima" : "nesta lista"}.</td></tr>`;
   $("clearF").style.display = filtering ? "" : "none"; if ($("clearF2")) $("clearF2").onclick = clearFilters;
 }
 const esc = s => (s ?? "").toString().replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -808,7 +840,15 @@ function curveSvg(f) {
 function buildCurveCards() {
   $("sCurves").innerHTML = Object.keys(SCURVES).map(k => `<div class="ccard ${$("sCurve").value === k ? "on" : ""}" data-c="${k}">${curveSvg(SCURVES[k])}<span>${SCURVE_NAMES[k]}</span></div>`).join("");
 }
-$("sCurves").onclick = e => { const c = e.target.closest("[data-c]"); if (c) { $("sCurve").value = c.dataset.c; buildCurveCards(); } };
+$("sCurves").onclick = e => {
+  const c = e.target.closest("[data-c]"); if (!c) return;
+  const old = $("sCurve").value; if (c.dataset.c === old) return;
+  // com um set na tela, trocar a curva já remonta o set e mostra a nova taxa de transições
+  const rebuild = curSet.length && !$("sGo").disabled;
+  if (rebuild && (setDirty || curSetId) && !confirm("Trocar a curva remonta o set e descarta as edições manuais (ordem, faixas removidas). Continuar?")) return;
+  $("sCurve").value = c.dataset.c; buildCurveCards();
+  if (rebuild) buildSet(false);
+};
 buildCurveCards();
 
 // faixas elegíveis = com BPM, online (ou offline se marcado) e dentro da faixa de BPM; o gênero só entra quando há seleção
@@ -818,14 +858,35 @@ function sPool(ignoreGenres) {
   return all.filter(t => t.bpm && (!src || src.has(t.id)) && (off || t.available) && t.bpm >= bmin && t.bpm <= bmax && (ignoreGenres || !sSel.size || sSel.has(t.genre)));
 }
 const listById = id => (id && (playlists.find(p => p.id === id) || savedSets.find(p => p.id === id))) || null;
-const srcIds = () => { const l = listById($("sSrc").value); return l ? new Set(l.tracks) : null; };
-let sSrcHtml = "";
+// origens do set: várias playlists, sets salvos e pastas ao mesmo tempo (as faixas se somam, sem repetir)
+const sSrcSel = new Set(), knownDirs = new Set(); let impFolders = [];
+const inFolder = (t, dir) => { const d = dirOf(t.path).toLowerCase(), s = dir.toLowerCase(); return d === s || d.startsWith(s + "/"); };
+const srcIds = () => {
+  if (!sSrcSel.size) return null;
+  const ids = new Set();
+  for (const k of sSrcSel) {
+    if (k.startsWith("dir:")) all.forEach(t => { if (inFolder(t, k.slice(4))) ids.add(t.id); });
+    else { const l = listById(k); if (l) l.tracks.forEach(i => ids.add(i)); }
+  }
+  return ids;
+};
+function renderSrc() {
+  const dirs = [...new Set([...impFolders.map(fsNorm), ...knownDirs])].sort((a, b) => a.localeCompare(b));
+  const pls = playlists.filter(p => p.attr !== 1 && p.tracks.length);
+  [...sSrcSel].forEach(k => { if (k.startsWith("dir:") ? !dirs.includes(k.slice(4)) : !listById(k)) sSrcSel.delete(k); });   // origem que sumiu
+  const row = (k, name, n) => `<label><input type="checkbox" data-k="${esc(k)}" ${sSrcSel.has(k) ? "checked" : ""}><span class="t" title="${esc(name)}">${esc(name)}</span><span class="n">${n}</span></label>`;
+  $("sSrcList").innerHTML =
+    (pls.length ? `<h5>Playlists</h5>` + pls.map(l => row(l.id, l.name, l.tracks.length)).join("") : "")
+    + (savedSets.length ? `<h5>Sets salvos</h5>` + savedSets.map(l => row(l.id, l.name, l.tracks.length)).join("") : "")
+    + (dirs.length ? `<h5>Pastas</h5>` + dirs.map(d => row("dir:" + d, d.split("/").slice(-2).join("/"), all.filter(t => inFolder(t, d)).length)).join("") : "")
+    + (!dirs.length ? `<h5>Pastas</h5><div class="sub" style="margin:2px 10px">Clique numa pasta no menu lateral (ou importe uma) e ela aparece aqui.</div>` : "");
+  const n = sSrcSel.size;
+  $("sSrcSum").textContent = n ? `${n} origem(ns): ` + [...sSrcSel].map(k => k.startsWith("dir:") ? k.split("/").pop() : listById(k).name).join(", ") : "Biblioteca inteira";
+}
+$("sSrcList").onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? sSrcSel.add(k) : sSrcSel.delete(k); refreshSet(); };
+$("sSrcClear").onclick = () => { sSrcSel.clear(); refreshSet(); };
 function refreshSet() {
-  const opt = l => `<option value="${esc(l.id)}">${esc(l.name)} (${l.tracks.length})</option>`;
-  const pls = playlists.filter(p => p.attr !== 1 && p.tracks.length), html = '<option value="">Biblioteca inteira</option>'
-    + (pls.length ? `<optgroup label="Playlists">${pls.map(opt).join("")}</optgroup>` : "")
-    + (savedSets.length ? `<optgroup label="Sets salvos">${savedSets.map(opt).join("")}</optgroup>` : "");
-  if (html !== sSrcHtml) { const v = $("sSrc").value; $("sSrc").innerHTML = html; $("sSrc").value = v; sSrcHtml = html; }
+  renderSrc();
   const cnt = new Map();
   sPool(true).forEach(t => cnt.set(t.genre, (cnt.get(t.genre) || 0) + 1));
   [...sSel].forEach(g => { if (!cnt.has(g)) sSel.delete(g); });             // gênero que perdeu as faixas elegíveis sai da seleção
@@ -842,7 +903,7 @@ function refreshSet() {
   $("sStartBox").style.display = t ? "" : "none"; if (t) $("sStartName").textContent = `${t.artist ? t.artist + " — " : ""}${t.title}`;
 }
 $("sGenres").onclick = e => { const c = e.target.closest("[data-g]"); if (!c) return; const g = c.dataset.g; sSel.has(g) ? sSel.delete(g) : sSel.add(g); refreshSet(); };
-["sBmin", "sBmax", "sMin"].forEach(id => $(id).addEventListener("input", refreshSet)); $("sOff").onchange = refreshSet; $("sSrc").onchange = refreshSet;
+["sBmin", "sBmax", "sMin"].forEach(id => $(id).addEventListener("input", refreshSet)); $("sOff").onchange = refreshSet;
 document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => { $("sMin").value = b.dataset.min; refreshSet(); });
 function setReq(vary) {
   return { minutes: +$("sMin").value, curve: $("sCurve").value, bpm_min: +$("sBmin").value || null, bpm_max: +$("sBmax").value || null,
@@ -868,10 +929,10 @@ async function buildSet(vary) {
   btn.textContent = "Montar set"; refreshSet();
   $("sEmpty").style.display = "none";
   if (r.error) { $("sInfo").innerHTML = `<div class="alert">${esc(r.error)}</div>`; ["sTable", "sChart"].forEach(id => $(id).style.display = "none"); $("sActions").style.display = "none"; return; }
-  renderSet(r, true);
+  renderSet(r, true); setDirty = false;
   curSetId = null; $("sName").value = `Set ${new Date().toLocaleDateString("pt-BR", {day: "2-digit", month: "2-digit"})} · ${Math.round(r.minutes)} min`; updateSaveUi();
 }
-let setPool = 0, dragI = null, lastR = null, curSetId = null;
+var setPool = 0, dragI = null, lastR = null, curSetId = null, setDirty = false;
 function updateSaveUi() { $("sSave").textContent = curSetId ? "💾 Salvar alterações" : "💾 Salvar set"; $("sSaveNew").style.display = curSetId ? "" : "none"; }
 function renderSet(r, fresh) {
   curSet = r.tracks; lastR = r; if (fresh) setPool = r.pool;
@@ -893,7 +954,7 @@ function renderSet(r, fresh) {
   if (has) drawSetChart();
 }
 async function reeval() {
-  let r;
+  setDirty = true; let r;
   try { r = await (await fetch("/api/setbuilder/evaluate", {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ids: curSet.map(t => t.id), curve: $("sCurve").value, pool: setPool})})).json(); }
   catch (e) { return; }
@@ -916,7 +977,7 @@ $("dSet").onclick = async () => {                  // abre o set com a faixa sel
 };
 $("plBuild").onclick = async () => {               // usa só as faixas da lista; duração = a lista inteira
   const l = curList(); if (!l) return;
-  tab("set"); sSel.clear(); $("sUseStart").checked = false; $("sSrc").value = l.id; refreshSet();
+  tab("set"); sSel.clear(); $("sUseStart").checked = false; sSrcSel.clear(); sSrcSel.add(l.id); refreshSet();
   const secs = sPool(false).reduce((s, t) => s + (t.duration || 300), 0);
   $("sMin").value = Math.max(10, Math.ceil(secs / 300) * 5 + 5); refreshSet(); await buildSet(false);   // folga: o montador limita ao tamanho do pool
 };
@@ -967,7 +1028,7 @@ async function exportVdj(name, ids, format) {
   const r = await fetch("/api/setbuilder/export-vdj", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ids, format})});
   const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
   a.download = ((name || "set").replace(/[^\w-]+/g, "_")) + (format === "vdjfolder" ? ".vdjfolder" : ".m3u8"); a.click();
-  toast(format === "vdjfolder" ? "Salve em Documentos\\VirtualDJ\\Folders para aparecer na lista do VirtualDJ" : "Playlist exportada — arraste o .m3u8 para o VirtualDJ");
+  toast(format === "vdjfolder" ? "Copie o arquivo para %LOCALAPPDATA%\VirtualDJ\MyLists e reabra o VirtualDJ - a lista aparece em Minhas listas" : "Playlist .m3u8 exportada (no VirtualDJ prefira o .vdjfolder)");
 }
 $("plExportVdj").onclick = () => { const p = curList(); if (p) exportVdj(p.name, view.map(t => t.id), "m3u"); };
 $("sExportVdj").onclick = () => exportVdj($("sName").value, curSet.map(t => t.id), "m3u");
@@ -1017,9 +1078,16 @@ async function impDone(list) {
   $("impDone").innerHTML = list.map(p => `<div>${esc(p)} <a data-r="${esc(p)}" style="color:#f87171;cursor:pointer">remover</a></div>`).join("") || '<span class="sub" style="margin:0">nenhuma</span>';
   $("impDone").querySelectorAll("a").forEach(a => a.onclick = async () => {
     const r = await (await fetch("/api/folders?path=" + encodeURIComponent(a.dataset.r), {method: "DELETE"})).json();
-    impDone(r.folders); await load(); toast("Pasta removida");
+    impDone(r.folders); watchScan(); toast("Pasta removida");
   });
 }
+$("dirImport").onclick = async () => {
+  if (!dirSel) return; const b = $("dirImport"); b.disabled = true; b.textContent = "Importando…";
+  const r = await fetch("/api/folders", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({path: dirSel.replace(/\//g, "\\")})});
+  const d = await r.json();
+  if (!r.ok) toast(d.detail || "erro", true); else { watchScan(); toast("Lendo as músicas em segundo plano… você pode continuar usando o app"); }
+  b.disabled = false; b.textContent = "Importar esta pasta";
+};
 $("importBtn").onclick = async () => { $("imp").style.display = "flex"; impDone(await (await fetch("/api/folders")).json()); impGo(""); };
 $("impClose").onclick = () => { $("imp").style.display = "none"; };
 $("impUp").onclick = () => impGo(impCur ? (impCur.replace(/[\\\/]+$/, "").split(/[\\\/]/).slice(0, -1).join("\\") || "").replace(/^([A-Za-z]:)$/, "$1\\") : "");
@@ -1028,7 +1096,7 @@ $("impAdd").onclick = async () => {
   $("impAdd").disabled = true; $("impInfo").textContent = "Importando… (pode demorar em pastas grandes)";
   const r = await fetch("/api/folders", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({path: impCur})});
   const d = await r.json();
-  if (!r.ok) { toast(d.detail || "erro", true); } else { impDone(d.folders); await load(); loadGenres(); toast(`Importado — ${d.total} faixas na coleção`); }
+  if (!r.ok) { toast(d.detail || "erro", true); } else { impDone(d.folders); watchScan(); toast("Lendo as músicas em segundo plano… você pode continuar usando o app"); }
   $("impAdd").disabled = false; impGo(impCur);
 };
 

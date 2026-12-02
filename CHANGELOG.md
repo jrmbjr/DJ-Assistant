@@ -1,5 +1,19 @@
 # Histórico de mudanças
 
+## 0.2.0 — 2026-12-02
+
+Importação de pastas, uso sem Rekordbox, exportação para o VirtualDJ e montador com várias origens.
+
+- **Importar pastas do computador**: botão **Importar pasta** (seletor de pastas com unidades, atalhos e caminho colado) e botão **Importar esta pasta** na barra da lista. As faixas vêm das tags dos arquivos (`mutagen`); sem tag, vale o nome do arquivo. Pastas importadas ficam em `data/folders.json`, e as tags em cache em `data/folder_meta.json`.
+- **Leitura em segundo plano**: a leitura das pastas importadas não trava mais o app (testado com 11 mil arquivos). O topo mostra o andamento e a lista atualiza ao terminar.
+- **Menu Pastas = diretórios reais**: a árvore agora é a do computador, carregada sob demanda, e não mais derivada das faixas da biblioteca. O número ao lado é quantas faixas da coleção estão na pasta.
+- **Funciona sem Rekordbox** (conta sem o banco): só as pastas importadas aparecem.
+- **Exportação para o VirtualDJ**: `.m3u8` e `.vdjfolder` (com título, artista, duração e BPM) a partir do montador e de qualquer lista.
+- **Montar set com várias origens**: o campo de origem virou uma lista com caixas de seleção (playlists, sets salvos e pastas); as faixas são somadas sem repetir.
+- **Trocar a curva de energia remonta o set** na hora e mostra a nova taxa de transições (pergunta antes se houver edições manuais ou set salvo).
+- **Correção**: carregamentos simultâneos do banco do Rekordbox (várias rotas ao mesmo tempo logo após iniciar) agora são serializados com um lock.
+- `mutagen` adicionado a `requirements.txt` e `requirements-lock.txt`.
+
 ## 0.1.0 — 2026-12-01
 
 Primeira versão documentada.

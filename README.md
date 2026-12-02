@@ -7,13 +7,14 @@ Ele lê a sua biblioteca, analisa o áudio (energia, volume em LUFS, forma de on
 ## O que faz
 
 - **Coleção** em tabela densa (estilo Rekordbox): BPM, BPM de referência (dobro/metade), tom em Camelot colorido, gênero, tempo, LUFS, energia e cues. Busca, filtros e ordenação.
-- **Navegação** por pastas de arquivos, playlists do Rekordbox e sets salvos, com expandir/recolher. Menu lateral recolhível.
+- **Navegação** pelas pastas reais do computador, playlists do Rekordbox e sets salvos, com expandir/recolher. Menu lateral recolhível.
+- **Importar pastas** de música direto do disco (sem depender do Rekordbox): seletor de pastas, leitura das tags em segundo plano.
 - **Deck** com forma de onda colorida por energia, beatgrid e cues do Rekordbox; clique ou arraste na onda para navegar; play, tempo, atalhos de teclado.
 - **Mixer**: knob de volume master, medidor estéreo (verde/âmbar/vermelho, pico retido, CLIP e limitador) e **nivelador** que ajusta o ganho de cada faixa para o mesmo LUFS na audição.
 - **LUFS** (ITU-R BS.1770) e pico de cada faixa, medidos em lote ou sob demanda.
 - **Editor de grid e cues**: pads de hot cue A–H, cues de memória, ajuste de BPM e do primeiro beat, sugestão automática de grid e cues a partir do áudio.
-- **Montar set**: monta e ordena um set a partir da biblioteca inteira, de uma playlist ou de um set salvo, ou a partir de uma faixa. Escolha de duração, curva de energia, faixa de BPM e gêneros (só aparecem os que têm faixas elegíveis). Reordene arrastando, remova faixas, veja a qualidade das transições recalculada.
-- **Sets salvos** dentro do app e **exportação** para `rekordbox.xml`.
+- **Montar set**: monta e ordena um set a partir da biblioteca inteira ou de **várias origens ao mesmo tempo** (playlists, sets salvos e pastas), ou a partir de uma faixa. Trocar a curva de energia remonta o set e mostra a nova taxa de transições. Escolha de duração, curva de energia, faixa de BPM e gêneros (só aparecem os que têm faixas elegíveis). Reordene arrastando, remova faixas, veja a qualidade das transições recalculada.
+- **Sets salvos** dentro do app e **exportação** para `rekordbox.xml` e para o **VirtualDJ** (`.vdjfolder` e `.m3u8`).
 
 ## Avisos importantes
 
@@ -73,6 +74,7 @@ Todos os dados gerados ficam na pasta `data/` (ignorada pelo git): cópia do ban
 app/
   main.py        rotas HTTP (FastAPI)
   library.py     leitura da biblioteca e playlists (cópia somente leitura do master.db)
+  folders.py     pastas importadas do disco, navegador de pastas e leitura de tags
   analysis.py    energia, BPM e tom estimados
   loudness.py    LUFS e pico
   waveform.py    forma de onda e curva de energia
@@ -98,6 +100,8 @@ instalar.bat · iniciar.bat · requirements*.txt
 - BPM e tom **estimados pelo áudio** são aproximados e só são usados quando o Rekordbox não tem o valor (aparecem com `*`). Faixas com BPM do Rekordbox dobrado ou pela metade aparecem em laranja na coluna "BPM ref" quando fora de 70–200.
 - Faixas **offline** (HD externo desconectado) não tocam, não têm onda e não entram no montador, a menos que você marque "incluir faixas offline".
 - Criar playlists direto no `master.db` não faz parte do app (é um caminho de risco). Use o XML.
+- **VirtualDJ**: o app só **exporta** playlists para ele. A leitura da biblioteca do VirtualDJ (`database.xml`: BPM, tom, cues, playlists) ainda não existe.
+- Faixas importadas por pasta não têm cues nem beatgrid do Rekordbox, e a **primeira leitura** de pastas grandes (milhares de arquivos) leva alguns minutos. Pastas de samples importadas viram faixas da coleção, então importe só as pastas de música.
 - Só Windows.
 
 ## Solução de problemas

@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import os
+import threading
 
 from . import analysis, folders, gridtools, library, loudness, setbuilder, sets, waveform
 
@@ -14,13 +15,61 @@ STATIC = Path(__file__).parent / "static"
 _cache: list[dict] = []
 
 
+_load_lock = threading.Lock()
+
+
+_rb: list[dict] = []           # faixas do Rekordbox
+_folder_tracks: list[dict] = []  # faixas das pastas importadas (lidas em segundo plano)
+_scan = {"running": False, "again": False, "done": 0, "total": 0}
+_scan_lock = threading.Lock()
+
+
+def _merge() -> list[dict]:
+    known = {t["path"].lower() for t in _rb}
+    return _rb + [t for t in _folder_tracks if t["path"].lower() not in known]
+
+
 def tracks(reload: bool = False) -> list[dict]:
-    global _cache
-    if reload or not _cache:
-        rb = library.load_tracks(refresh=True)
-        known = {t["path"].lower() for t in rb}
-        _cache = rb + [t for t in folders.scan() if t["path"].lower() not in known]
-    return _cache
+    global _cache, _rb
+    with _load_lock:  # a página pede várias rotas ao mesmo tempo; copiar/abrir o banco em paralelo trava
+        if reload or not _cache:
+            _rb = library.load_tracks(refresh=True)
+            _cache = _merge()
+        return _cache
+
+
+def start_scan() -> None:
+    """Lê as pastas importadas em segundo plano (pode ter milhares de arquivos) sem travar o app."""
+    with _scan_lock:
+        if _scan["running"]:
+            _scan["again"] = True
+            return
+        _scan["running"] = True
+
+    def run():
+        global _folder_tracks, _cache
+        try:
+            while True:
+                _scan["again"] = False
+                res = folders.scan(lambda d, t: _scan.update(done=d, total=t))
+                with _load_lock:
+                    _folder_tracks = res
+                    if _cache or _rb:
+                        _cache = _merge()
+                if not _scan["again"]:
+                    break
+        except Exception:
+            pass
+        finally:
+            _scan["running"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.on_event("startup")
+def _startup():
+    if folders.load_folders():
+        start_scan()
 
 
 @app.get("/api/fs")
@@ -42,13 +91,20 @@ def api_folder_add(path: str = Body(..., embed=True)):
         folders.add_folder(path)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"folders": folders.load_folders(), "total": len(tracks(reload=True))}
+    start_scan()
+    return {"folders": folders.load_folders(), "scan": dict(_scan)}
 
 
 @app.delete("/api/folders")
 def api_folder_del(path: str):
     folders.remove_folder(path)
-    return {"folders": folders.load_folders(), "total": len(tracks(reload=True))}
+    start_scan()
+    return {"folders": folders.load_folders(), "scan": dict(_scan)}
+
+
+@app.get("/api/folders/status")
+def api_folders_status():
+    return dict(_scan)
 
 
 def enrich(ts: list[dict]) -> list[dict]:
@@ -97,7 +153,9 @@ def api_loudness_status():
 
 @app.get("/api/playlists")
 def api_playlists():
-    return library.load_playlists()
+    tracks()  # garante a cópia do banco pronta antes de ler as playlists
+    with _load_lock:
+        return library.load_playlists()
 
 
 @app.post("/api/analyze")
