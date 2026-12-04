@@ -53,6 +53,17 @@ As edições ficam em `data/edits.json`. Elas **não alteram o Rekordbox** até 
 
 A tela **Gêneros** lista as etiquetas de gênero do Rekordbox, com a quantidade de faixas. Informe para qual gênero cada uma deve ser agrupada (ex.: `Jersey` e `JerseyClub` → `Jersey Club`). Salva ao sair do campo.
 
+## Identificar gêneros
+
+Em **Ferramentas › Identificar gêneros**. Ajuda a preencher o gênero das faixas "sem gênero", o que melhora a montagem de sets.
+
+1. **Analisar ritmo**: mede o padrão rítmico de um compasso (kick, caixa e hi-hat) e o tipo de compasso. Processa em lotes de 1500, primeiro as faixas sem gênero e depois as classificadas, que ensinam o modelo. O modelo precisa de pelo menos 30 faixas classificadas com ritmo analisado; a tela mostra o **acerto estimado** nas suas faixas, para comparar com o chute do gênero mais comum.
+2. **Pesquisar na internet**: consulta iTunes e MusicBrainz por artista e título, em lotes de 150, e pode ser interrompida. Só esses dois textos saem do computador. Se o serviço pedir calma (HTTP 429/503), o app espera e tenta de novo; se continuar, para e mostra o aviso.
+3. A tabela mostra cada faixa com a melhor sugestão, a **confiança** e **por quê** (hashtag, artista, pasta, ritmo, online). Ouça com o ▶ e troque o gênero na lista; **＋ Novo gênero…** cria um gênero que ainda não existe.
+4. **Marcar com confiança ≥ N%** seleciona as mais seguras; **Aplicar selecionadas** grava o gênero por faixa (`data/track_genres.json`). Isso muda só o app, não o Rekordbox nem os arquivos.
+
+Sugestão é apoio: revise antes de aplicar. Faixas importadas de pastas grandes só entram depois que a leitura das pastas termina.
+
 ## Montar set
 
 Parâmetros:
@@ -61,6 +72,7 @@ Parâmetros:
 - **Duração**, com atalhos de 30 min a 2 h.
 - **Curva de energia:** Subida, Ondas, Pico no meio ou Constante.
 - **BPM** mínimo e máximo.
+- **Energia** mínima e máxima (1 a 10). Só entram faixas já analisadas (**Analisar áudio**); a tela avisa quantas ficam de fora. A curva passa a escalar pelo conjunto elegível.
 - **Gêneros:** chips com a quantidade de faixas elegíveis. Só aparecem gêneros que têm faixa elegível. Nenhum chip marcado = todos.
 - **Incluir faixas offline** e **abrir com** a faixa selecionada.
 
@@ -72,6 +84,8 @@ Resultado:
 - Gráfico de energia (tracejado = curva alvo, azul = energia real).
 - Tabela com tempo por faixa e **acumulado**. Transições problemáticas ficam em laranja.
 - **Arraste ⋮⋮ para reordenar** e **×** para remover; as transições e os totais são recalculados.
+- **▶** ao lado do número toca a faixa numa barra de player no rodapé: linha do tempo (clique ou arraste), **−30s/−10s/+10s/+30s** e atalhos para 25%, 50% e 75%.
+- **⇄** substitui a faixa: lista as melhores alternativas para aquela posição, com o "encaixe" (transição com a anterior e a seguinte, e a curva de energia), prévia ▶ e **Usar**. Por padrão respeita os filtros do set; "buscar na biblioteca inteira" ignora os filtros.
 - **💾 Salvar set** guarda o set no app; ele aparece em **Sets salvos**. Um set salvo pode ser reaberto (**Editar no montador**), renomeado, excluído ou exportado. **Outra variação** ignora a faixa de abertura e escolhe outro caminho.
 
 Atalhos para começar um set: botão **⚡ Set a partir desta faixa** (no deck), e **⚡ Montar set com esta lista** ou **Abrir como set** (barra da tabela, ao abrir uma playlist). O primeiro monta e reordena só com as faixas da lista; o segundo abre a lista na mesma ordem para você ajustar.

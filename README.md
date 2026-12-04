@@ -9,6 +9,8 @@ Ele lê a sua biblioteca, analisa o áudio (energia, volume em LUFS, forma de on
 - **Coleção** em tabela densa (estilo Rekordbox): BPM, BPM de referência (dobro/metade), tom em Camelot colorido, gênero, tempo, LUFS, energia e cues. Busca, filtros e ordenação.
 - **Navegação** pelas pastas reais do computador, playlists do Rekordbox e sets salvos, com expandir/recolher. Menu lateral recolhível.
 - **Importar pastas** de música direto do disco (sem depender do Rekordbox): seletor de pastas, leitura das tags em segundo plano.
+- **Identificar gêneros**: sugere o gênero das faixas sem gênero pelo ritmo do áudio, por pesquisa na internet (iTunes/MusicBrainz) e por pistas da biblioteca; você revisa e aceita.
+- **Montar set com prévia**: ouça as faixas (com avanço no tempo), remova, substitua por alternativas que encaixam e limite a energia mínima/máxima.
 - **Deck** com forma de onda colorida por energia, beatgrid e cues do Rekordbox; clique ou arraste na onda para navegar; play, tempo, atalhos de teclado.
 - **Mixer**: knob de volume master, medidor estéreo (verde/âmbar/vermelho, pico retido, CLIP e limitador) e **nivelador** que ajusta o ganho de cada faixa para o mesmo LUFS na audição.
 - **LUFS** (ITU-R BS.1770) e pico de cada faixa, medidos em lote ou sob demanda.
@@ -75,6 +77,7 @@ app/
   main.py        rotas HTTP (FastAPI)
   library.py     leitura da biblioteca e playlists (cópia somente leitura do master.db)
   folders.py     pastas importadas do disco, navegador de pastas e leitura de tags
+  genre_ai.py    sugestão de gêneros (ritmo, busca online, pistas da biblioteca)
   analysis.py    energia, BPM e tom estimados
   loudness.py    LUFS e pico
   waveform.py    forma de onda e curva de energia
@@ -102,6 +105,8 @@ instalar.bat · iniciar.bat · requirements*.txt
 - Criar playlists direto no `master.db` não faz parte do app (é um caminho de risco). Use o XML.
 - **VirtualDJ**: o app só **exporta** playlists para ele. A leitura da biblioteca do VirtualDJ (`database.xml`: BPM, tom, cues, playlists) ainda não existe.
 - Faixas importadas por pasta não têm cues nem beatgrid do Rekordbox, e a **primeira leitura** de pastas grandes (milhares de arquivos) leva alguns minutos. Pastas de samples importadas viram faixas da coleção, então importe só as pastas de música.
+- **Sugestão de gêneros é apoio, não verdade**: o acerto do ritmo depende de quantas faixas você já classificou (a tela mostra o acerto estimado); gêneros parecidos no ritmo se confundem. A busca na internet acha faixas conhecidas e costuma falhar em edições de SoundCloud.
+- A busca na internet envia **artista e título** das faixas pesquisadas ao iTunes e ao MusicBrainz, só quando você clica em **Pesquisar**.
 - Só Windows.
 
 ## Solução de problemas

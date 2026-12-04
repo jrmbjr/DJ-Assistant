@@ -54,7 +54,8 @@ def transition(a: dict, b: dict, target: float) -> tuple[float, dict]:
 def build_set(tracks: list[dict], *, minutes: float = 60, curve: str = "subida",
               genres: list[str] | None = None, bpm_min: float | None = None, bpm_max: float | None = None,
               start_id: str | None = None, include_offline: bool = False, beam: int = 10,
-              only_ids: list[str] | None = None) -> dict:
+              only_ids: list[str] | None = None, energy_min: float | None = None,
+              energy_max: float | None = None) -> dict:
     pool = [t for t in tracks if t["bpm"]]
     steps = [f"{len(pool)} com BPM"]
     if only_ids:                                   # origem = uma playlist / set salvo
@@ -73,6 +74,10 @@ def build_set(tracks: list[dict], *, minutes: float = 60, curve: str = "subida",
     if bpm_max:
         pool = [t for t in pool if t["bpm"] <= bpm_max]
         steps.append(f"{len(pool)} com BPM ≤ {bpm_max:g}")
+    if energy_min or energy_max:                   # faixas sem energia (não analisadas) ficam de fora
+        pool = [t for t in pool if t["energy"] is not None and (not energy_min or t["energy"] >= energy_min)
+                and (not energy_max or t["energy"] <= energy_max)]
+        steps.append(f"{len(pool)} com energia {energy_min or 1:g}–{energy_max or 10:g}")
     start = next((t for t in tracks if start_id and t["id"] == start_id and t["bpm"]), None)
     if start and start not in pool:                # a faixa de abertura entra mesmo que os filtros a excluam
         pool = [start] + pool
@@ -119,16 +124,53 @@ def _pack(seq: list[dict], target, score: float, pool: int) -> dict:
             "pool": pool, "avg_transition": round(score / max(1, len(seq) - 1), 2)}
 
 
-def evaluate(tracks: list[dict], ids: list[str], curve: str = "subida", pool: int = 0) -> dict:
+def evaluate(tracks: list[dict], ids: list[str], curve: str = "subida", pool: int = 0,
+             scale_ids: list[str] | None = None) -> dict:
     """Reavalia as transições de uma ordem escolhida à mão (mesma pontuação do montador)."""
     by = {t["id"]: t for t in tracks}
     seq = [by[i] for i in ids if i in by]
     if not seq:
         return {"tracks": [], "minutes": 0, "pool": pool, "avg_transition": 0}
-    en = [t["energy"] for t in tracks if t["energy"] is not None]
+    keep = {str(i) for i in scale_ids} if scale_ids else None   # a curva escala pelo conjunto elegível, como no montador
+    en = [t["energy"] for t in tracks if t["energy"] is not None and (keep is None or t["id"] in keep)]
     lo, hi = (min(en), max(en)) if en else (1, 10)
     shape = CURVES.get(curve, CURVES["subida"])
     n = len(seq)
     target = lambda i: lo + (hi - lo) * max(0.0, min(1.0, shape(i / max(1, n - 1))))
     score = sum(transition(seq[i - 1], seq[i], target(i))[0] for i in range(1, n))
     return _pack(seq, target, score, pool)
+
+
+def candidates(tracks: list[dict], ids: list[str], index: int, curve: str = "subida",
+               allowed: list[str] | None = None, include_offline: bool = False, limit: int = 40) -> list[dict]:
+    """Melhores faixas para ocupar a posição `index` do set: nota da transição vinda da faixa anterior
+    e indo para a seguinte (mesma pontuação do montador), sem repetir faixas que já estão no set."""
+    by = {t["id"]: t for t in tracks}
+    seq = [by[i] for i in ids if i in by]
+    if not seq or not 0 <= index < len(seq):
+        return []
+    keep = {str(i) for i in allowed} if allowed else None
+    en = [t["energy"] for t in tracks if t["energy"] is not None and (keep is None or t["id"] in keep)]
+    lo, hi = (min(en), max(en)) if en else (1, 10)
+    shape = CURVES.get(curve, CURVES["subida"])
+    n = len(seq)
+    target = lambda i: lo + (hi - lo) * max(0.0, min(1.0, shape(i / max(1, n - 1))))
+    prev = seq[index - 1] if index > 0 else None
+    nxt = seq[index + 1] if index + 1 < n else None
+    used = {t["id"] for t in seq}
+    pool = [by[i] for i in allowed if i in by] if allowed else tracks
+    out = []
+    for c in pool:
+        if c["id"] in used or not c.get("bpm") or (not include_offline and not c.get("available")):
+            continue
+        s, parts = 0.0, 0
+        if prev:
+            s += transition(prev, c, target(index))[0]; parts += 1
+        if nxt:
+            s += transition(c, nxt, target(index + 1))[0]; parts += 1
+        info = transition(prev, c, target(index))[1] if prev else {"key": "—", "bpm": "—"}
+        out.append({"id": c["id"], "title": c["title"], "artist": c["artist"], "genre": c["genre"], "bpm": c["bpm"],
+                    "camelot": c["camelot"], "energy": c["energy"], "duration": c["duration"],
+                    "available": c.get("available"), "score": round(s / max(1, parts), 2), "transition": info})
+    out.sort(key=lambda x: -x["score"])
+    return out[:limit]

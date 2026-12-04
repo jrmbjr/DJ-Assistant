@@ -96,6 +96,20 @@
   #sSrcList label { display:flex; gap:8px; align-items:center; padding:3px 10px; cursor:pointer; font-size:12.5px; } #sSrcList label:hover { background:var(--sel); }
   #sSrcList label span.n { margin-left:auto; color:var(--mut); } #sSrcList label span.t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .srcact { padding:6px 10px; border-top:1px solid var(--line); font-size:11px; } .srcact a { color:var(--acc); cursor:pointer; }
+  .pv { border:0; background:transparent; color:var(--acc); padding:0 6px 0 0; font-size:12px; cursor:pointer; } .pv:disabled { color:var(--mut); cursor:not-allowed; }
+  .nowrap { white-space:nowrap; } .swrow td { background:var(--panel2) !important; white-space:normal !important; height:auto !important; padding:10px 14px !important; max-width:none !important; }
+  .swlist { max-height:280px; overflow:auto; margin-top:6px; border:1px solid var(--line); border-radius:6px; }
+  .swit { display:flex; gap:10px; align-items:center; padding:4px 10px; border-bottom:1px solid #202023; font-size:12.5px; } .swit:hover { background:var(--sel); }
+  .swit .tt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .swit .m { color:var(--mut); font-size:11px; white-space:nowrap; }
+  #mini { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:70; display:none; align-items:center; gap:8px;
+    background:#1d1d22; border:1px solid var(--line); border-radius:10px; padding:8px 14px; box-shadow:0 8px 30px #000b; width:min(980px,94vw); }
+  #mini.on { display:flex; } #mTitle { flex:0 1 240px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; }
+  #mini .mt { font-variant-numeric:tabular-nums; font-size:12px; color:var(--mut); min-width:34px; text-align:center; } #mSeek { flex:1; min-width:120px; }
+  #mini .mj { padding:3px 8px; font-size:11.5px; } #setPane { padding-bottom:80px; }
+  .aigrid { display:grid; grid-template-columns:1fr 1fr; gap:12px; } #aiPane { padding-bottom:80px; }
+  #aiTable td { white-space:normal; height:auto; padding:5px 8px; max-width:none; vertical-align:top; font-size:12.5px; } #aiTable select { width:100%; }
+  .why { display:inline-block; background:var(--panel2); border-radius:3px; padding:1px 6px; margin:1px 3px 1px 0; font-size:11px; color:var(--mut); }
+  .conf { font-weight:600; margin-left:6px; } .conf.hi { color:#3dd68c; } .conf.mid { color:#f5a524; } .conf.lo { color:#ef4444; }
   .curves { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   .ccard { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px; border:1px solid var(--line); border-radius:6px; cursor:pointer; color:var(--mut); font-size:11px; background:var(--panel2); }
   .ccard:hover { border-color:var(--acc); } .ccard.on { border-color:var(--acc); color:var(--acc); background:var(--sel); }
@@ -205,6 +219,7 @@
     <h3>Ferramentas</h3>
     <div class="si" id="tabSet"><span class="ic">⚡</span>Montar set</div>
     <div class="si" id="tabGen"><span class="ic">⚙</span>Gêneros</div>
+    <div class="si" id="tabAi"><span class="ic">🧬</span>Identificar gêneros</div>
   </div>
 </aside>
 
@@ -215,6 +230,24 @@
   <tbody id="genRows"></tbody></table>
 </main>
 
+<main class="pane scroll hide" id="aiPane"><div style="padding:16px 20px;max-width:1180px">
+  <h3 style="margin:0 0 4px">Identificar gêneros</h3>
+  <div class="sub" style="margin:0 0 12px">Sugere o gênero das faixas "sem gênero" combinando o ritmo do áudio, a pesquisa na internet e pistas da sua biblioteca. Nada é gravado até você aceitar.</div>
+  <div class="aigrid">
+    <div class="card"><h4>1 · Ritmo do áudio</h4>
+      <div class="sub" style="margin:0 0 8px">Mede o padrão de kick, caixa e hi-hat de um compasso e compara, junto com o BPM, com as faixas que você já classificou. Analisa as sem gênero primeiro; as classificadas ensinam o modelo.</div>
+      <button id="aiRhythm">Analisar ritmo (lote de 1500)</button> <span id="aiRStat" class="sub"></span></div>
+    <div class="card"><h4>2 · Pesquisa na internet</h4>
+      <div class="sub" style="margin:0 0 8px">Consulta iTunes e MusicBrainz por artista e título. Só esses dois textos saem do computador. Faixas pouco conhecidas costumam não ser encontradas; o ritmo cobre esses casos.</div>
+      <button id="aiOnline">Pesquisar (150 faixas)</button> <button id="aiStop" style="display:none">Parar</button> <span id="aiOStat" class="sub"></span></div>
+  </div>
+  <div id="aiStats" class="sub" style="margin:12px 0"></div>
+  <div class="btnrow" style="margin-bottom:8px">
+    <button id="aiMark">Marcar com confiança ≥</button><input id="aiMin" type="number" value="60" min="10" max="100" step="5" style="width:64px">%
+    <button id="aiApply" class="big" style="flex:none">Aplicar selecionadas</button><span id="aiSel" class="sub"></span>
+    <label class="sw" style="margin-left:auto"><input type="checkbox" id="aiOnly" checked> só faixas com sugestão</label></div>
+  <table id="aiTable"><thead><tr><th style="width:30px"></th><th style="width:34px"></th><th>Faixa</th><th style="width:62px">BPM</th><th style="width:230px">Ritmo</th><th style="width:230px">Gênero</th><th style="width:230px">Por quê</th></tr></thead><tbody id="aiRows"></tbody></table>
+</div></main>
 <main class="pane scroll hide" id="setPane">
   <div class="sgrid">
     <div class="card sform">
@@ -230,6 +263,8 @@
         <input type="hidden" id="sCurve" value="subida"><div id="sCurves" class="curves"></div></div>
       <div class="fld"><label class="t">BPM</label>
         <div class="btnrow"><input id="sBmin" type="number" placeholder="mín"> a <input id="sBmax" type="number" placeholder="máx"></div></div>
+      <div class="fld"><label class="t">Energia <span class="legend">· 1 a 10 · só faixas já analisadas</span></label>
+        <div class="btnrow"><input id="sEmin" type="number" min="1" max="10" step="0.5" placeholder="mín"> a <input id="sEmax" type="number" min="1" max="10" step="0.5" placeholder="máx"></div></div>
       <div class="fld"><label class="t">Gêneros <span class="legend">· só os que têm faixas elegíveis · vazio = todos</span></label>
         <div id="sGenres" class="chips"></div></div>
       <label class="sw"><input type="checkbox" id="sOff"> incluir faixas offline (HD externo)</label>
@@ -285,7 +320,7 @@
         <div class="vubox"><canvas id="vu"></canvas>
           <div class="leds"><span id="limLed" title="Limitador atuando">LIM</span><span id="clipLed" title="Estourou 0 dBFS · clique para limpar">CLIP</span></div></div>
       </div>
-      <audio id="player" preload="none"></audio>
+      <audio id="player" preload="none"></audio><audio id="sPrev" preload="none"></audio>
     </div>
     <details id="edBox"><summary>Editor · hot cues, grid e tons</summary>
       <div class="etabs">
@@ -357,6 +392,15 @@
   </table>
   </div>
 </main>
+</div>
+<div id="mini">
+  <button id="mPlay" class="pv" title="Tocar/pausar" style="font-size:18px;padding:0 8px">▶</button>
+  <span id="mTitle"></span>
+  <button class="mj" data-j="-30">−30s</button><button class="mj" data-j="-10">−10s</button>
+  <span id="mCur" class="mt">0:00</span><input id="mSeek" type="range" min="0" max="1000" value="0" step="1"><span id="mTot" class="mt">0:00</span>
+  <button class="mj" data-j="10">+10s</button><button class="mj" data-j="30">+30s</button>
+  <button class="mj" data-p="0.25">25%</button><button class="mj" data-p="0.5">50%</button><button class="mj" data-p="0.75">75%</button>
+  <button id="mClose" class="mj" title="Fechar e parar">✕</button>
 </div>
 <div id="toasts"></div>
 <div id="help"><div class="box">
@@ -854,8 +898,10 @@ buildCurveCards();
 // faixas elegíveis = com BPM, online (ou offline se marcado) e dentro da faixa de BPM; o gênero só entra quando há seleção
 function sPool(ignoreGenres) {
   const bmin = +$("sBmin").value || 0, bmax = +$("sBmax").value || 1e9, off = $("sOff").checked;
+  const emin = +$("sEmin").value || 0, emax = +$("sEmax").value || 99, useE = !!(emin || emax < 99);
   const src = srcIds();
-  return all.filter(t => t.bpm && (!src || src.has(t.id)) && (off || t.available) && t.bpm >= bmin && t.bpm <= bmax && (ignoreGenres || !sSel.size || sSel.has(t.genre)));
+  return all.filter(t => t.bpm && (!src || src.has(t.id)) && (off || t.available) && t.bpm >= bmin && t.bpm <= bmax
+    && (!useE || (t.energy != null && t.energy >= emin && t.energy <= emax)) && (ignoreGenres || !sSel.size || sSel.has(t.genre)));
 }
 const listById = id => (id && (playlists.find(p => p.id === id) || savedSets.find(p => p.id === id))) || null;
 // origens do set: várias playlists, sets salvos e pastas ao mesmo tempo (as faixas se somam, sem repetir)
@@ -898,15 +944,20 @@ function refreshSet() {
   $("sPool").innerHTML = `<b>${pool.length}</b> faixas elegíveis · ${h ? h + " h " : ""}${m} min de música`
     + (pool.length && secs < want ? `<div class="warn">o pool não cobre ${+$("sMin").value} min: o set terá no máximo ~${Math.round(secs / 60)} min</div>` : "")
     + (pool.length < 3 ? `<div class="warn">precisa de pelo menos 3 faixas</div>` : "");
+  if ((+$("sEmin").value || +$("sEmax").value)) {
+    const noE = all.filter(t => t.bpm && t.energy == null && (!srcIds() || srcIds().has(t.id))).length;
+    if (noE) $("sPool").innerHTML += `<div class="warn">${noE} faixa(s) sem energia ficam de fora; use <b>Analisar áudio</b> para incluí-las.</div>`;
+  }
   $("sGo").disabled = pool.length < 3;
   const t = all.find(x => x.id === selId);
   $("sStartBox").style.display = t ? "" : "none"; if (t) $("sStartName").textContent = `${t.artist ? t.artist + " — " : ""}${t.title}`;
 }
 $("sGenres").onclick = e => { const c = e.target.closest("[data-g]"); if (!c) return; const g = c.dataset.g; sSel.has(g) ? sSel.delete(g) : sSel.add(g); refreshSet(); };
-["sBmin", "sBmax", "sMin"].forEach(id => $(id).addEventListener("input", refreshSet)); $("sOff").onchange = refreshSet;
+["sBmin", "sBmax", "sMin", "sEmin", "sEmax"].forEach(id => $(id).addEventListener("input", refreshSet)); $("sOff").onchange = refreshSet;
 document.querySelectorAll("[data-min]").forEach(b => b.onclick = () => { $("sMin").value = b.dataset.min; refreshSet(); });
 function setReq(vary) {
   return { minutes: +$("sMin").value, curve: $("sCurve").value, bpm_min: +$("sBmin").value || null, bpm_max: +$("sBmax").value || null,
+    energy_min: +$("sEmin").value || null, energy_max: +$("sEmax").value || null,
     genres: [...sSel], include_offline: $("sOff").checked, ids: srcIds() ? [...srcIds()] : null,
     start_id: (!vary && $("sUseStart").checked) ? selId : null };
 }
@@ -944,11 +995,12 @@ function renderSet(r, fresh) {
   $("sRows").innerHTML = r.tracks.map((t, i) => {
     const start = acc; acc += t.duration || 0;
     const bad = t.transition.key_score === 0 || t.transition.bpm_score < 0.25;
-    return `<tr draggable="true" data-i="${i}"><td class="grip" title="Arraste para reordenar">⋮⋮</td><td>${i + 1}</td><td>${esc(t.artist ? t.artist + " — " : "")}${esc(t.title)}${t.available ? "" : " <span class='warn'>(offline)</span>"}<span class="sub">${esc(t.genre)}</span></td>
+    return `<tr draggable="true" data-i="${i}"><td class="grip" title="Arraste para reordenar">⋮⋮</td><td class="nowrap"><button class="pv" data-pv="${t.id}" ${t.available ? "" : "disabled"} title="${t.available ? "Ouvir" : "arquivo offline"}">▶</button>${i + 1}</td><td>${esc(t.artist ? t.artist + " — " : "")}${esc(t.title)}${t.available ? "" : " <span class='warn'>(offline)</span>"}<span class="sub">${esc(t.genre)}</span></td>
       <td>${t.bpm}</td><td>${keyChip(t.camelot)}</td><td>${t.energy ?? "—"}</td>
       <td class="num">${dur(t.duration)}</td><td class="num" title="começa em ${dur(start)}">${dur(acc)}</td>
       <td class="${bad ? "warn" : ""}">${i ? esc(t.transition.key) + " · " + esc(t.transition.bpm) : "abertura"}</td>
-      <td><button class="rm" data-rm="${i}" title="Remover do set">×</button></td></tr>`; }).join("");
+      <td class="nowrap"><button class="rm" data-sw="${i}" title="Substituir por outra faixa">⇄</button><button class="rm" data-rm="${i}" title="Remover do set">×</button></td></tr>`; }).join("");
+  swIdx = null;
   const has = r.tracks.length > 0;
   $("sTable").style.display = has ? "" : "none"; $("sChart").style.display = has ? "block" : "none"; $("sActions").style.display = has ? "flex" : "none";
   if (has) drawSetChart();
@@ -956,10 +1008,176 @@ function renderSet(r, fresh) {
 async function reeval() {
   setDirty = true; let r;
   try { r = await (await fetch("/api/setbuilder/evaluate", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ids: curSet.map(t => t.id), curve: $("sCurve").value, pool: setPool})})).json(); }
+    body: JSON.stringify({ids: curSet.map(t => t.id), curve: $("sCurve").value, pool: setPool, scale_ids: sPool(false).map(t => t.id)})})).json(); }
   catch (e) { return; }
   renderSet(r, false);
 }
+// ---------- ouvir faixas e substituir direto na tela de montagem ----------
+let swIdx = null, swAll = false, swList = [];
+const prev = $("sPrev"), prevBtns = () => document.querySelectorAll("[data-pv]");
+function prevSync() { prevBtns().forEach(b => b.textContent = (b.dataset.pv === prev.dataset.id && !prev.paused) ? "⏸" : "▶"); }
+function prevToggle(id) {
+  if (prev.dataset.id === id && !prev.paused) { prev.pause(); return; }
+  $("player").pause();
+  if (prev.dataset.id !== id) { prev.dataset.id = id; prev.src = "/api/audio/" + id; }
+  prev.play().catch(() => toast("não foi possível tocar esta faixa", true));
+}
+["play", "pause", "ended"].forEach(ev => prev.addEventListener(ev, prevSync));
+// barra do player da prévia: avançar/voltar e ir para um ponto da faixa
+let seeking = false;
+const miniTime = () => { const d = prev.duration || 0;
+  $("mCur").textContent = dur(prev.currentTime); $("mTot").textContent = dur(d);
+  if (!seeking) $("mSeek").value = d ? Math.round(prev.currentTime / d * 1000) : 0; };
+function miniUpdate() {
+  const t = all.find(x => x.id === prev.dataset.id);
+  $("mTitle").textContent = t ? `${t.artist ? t.artist + " — " : ""}${t.title}` : "";
+  $("mPlay").textContent = prev.paused ? "▶" : "⏸";
+  $("mini").classList.toggle("on", !!prev.dataset.id && (!$("setPane").classList.contains("hide") || !$("aiPane").classList.contains("hide")));
+  miniTime();
+}
+["play", "pause", "ended", "loadedmetadata", "durationchange"].forEach(ev => prev.addEventListener(ev, miniUpdate));
+prev.addEventListener("timeupdate", miniTime);
+$("mPlay").onclick = () => { prev.paused ? prev.play() : prev.pause(); };
+$("mSeek").addEventListener("input", () => { seeking = true; if (prev.duration) prev.currentTime = $("mSeek").value / 1000 * prev.duration; miniTime(); });
+$("mSeek").addEventListener("change", () => { seeking = false; });
+$("mini").addEventListener("click", e => {
+  const b = e.target.closest(".mj"); if (!b || !prev.duration) return;
+  if (b.dataset.j) prev.currentTime = Math.max(0, Math.min(prev.duration - 0.5, prev.currentTime + +b.dataset.j));
+  else if (b.dataset.p) prev.currentTime = prev.duration * +b.dataset.p;
+  miniTime();
+});
+$("mClose").onclick = () => { prev.pause(); prev.removeAttribute("src"); prev.dataset.id = ""; prev.load(); prevSync(); miniUpdate(); };
+$("player").addEventListener("play", () => prev.pause());
+async function openSwap(i) {
+  if (swIdx === i) { closeSwap(); return; }
+  closeSwap(); swIdx = i;
+  const tr = document.querySelector(`#sRows tr[data-i="${i}"]`); if (!tr) return;
+  const row = document.createElement("tr"); row.className = "swrow"; row.innerHTML = `<td colspan="10">Buscando as melhores faixas para esta posição…</td>`;
+  tr.after(row); await loadSwap();
+}
+async function loadSwap() {
+  const row = document.querySelector(".swrow"); if (!row || swIdx == null) return;
+  let res = [];
+  try { res = await (await fetch("/api/setbuilder/replace", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+    ids: curSet.map(t => t.id), index: swIdx, curve: $("sCurve").value, include_offline: $("sOff").checked,
+    allowed: swAll ? null : sPool(false).map(t => t.id)})})).json(); } catch (e) {}
+  swList = res; const cur = curSet[swIdx];
+  row.firstElementChild.innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Substituir #${swIdx + 1} · ${esc(cur.title)}</b>
+    <label class="sw"><input type="checkbox" id="swAll" ${swAll ? "checked" : ""}> buscar na biblioteca inteira (ignora os filtros do set)</label>
+    <a id="swClose" style="margin-left:auto;color:var(--acc);cursor:pointer">fechar</a></div>
+    <div class="swlist">${res.map((c, k) => `<div class="swit"><button class="pv" data-pv="${c.id}">▶</button>
+      <span class="tt" title="${esc(c.title)}">${esc(c.artist ? c.artist + " — " : "")}${esc(c.title)}</span>
+      <span class="m">${c.bpm} BPM</span>${keyChip(c.camelot)}<span class="m">en. ${c.energy ?? "—"}</span><span class="m">${esc(c.genre)}</span>
+      <span class="m" title="${esc(c.transition.key + " · " + c.transition.bpm)}">encaixe ${Math.round(c.score * 100)}%</span>
+      <button data-use="${k}">Usar</button></div>`).join("") || '<div class="sub" style="padding:12px">Nenhuma faixa disponível com esses filtros. Marque "buscar na biblioteca inteira".</div>'}</div>`;
+  prevSync();
+}
+function closeSwap() { document.querySelectorAll(".swrow").forEach(r => r.remove()); swIdx = null; }
+$("sTable").addEventListener("click", e => {
+  const pv = e.target.closest("[data-pv]"); if (pv) return prevToggle(pv.dataset.pv);
+  const sw = e.target.closest("[data-sw]"); if (sw) return openSwap(+sw.dataset.sw);
+  if (e.target.closest("#swClose")) return closeSwap();
+  const use = e.target.closest("[data-use]");
+  if (use && swIdx != null) { curSet[swIdx] = {id: swList[+use.dataset.use].id}; closeSwap(); prev.pause(); reeval(); toast("Faixa substituída"); }
+});
+$("sTable").addEventListener("change", e => { if (e.target.id === "swAll") { swAll = e.target.checked; loadSwap(); } });
+$("sRows").addEventListener("dragstart", closeSwap, true);
+// ---------- identificar gêneros ----------
+let aiData = null, aiTimer = null;
+const pct = x => Math.round(x * 100);
+const confCls = s => s >= 0.7 ? "hi" : s >= 0.4 ? "mid" : "lo";
+async function aiLoad() {
+  try { aiData = await (await fetch("/api/genre-ai")).json(); } catch (e) { toast("não foi possível carregar as sugestões", true); return; }
+  aiStatus().then(s => { if (s && (s.rhythm.running || s.online.running)) aiPoll(); });
+  aiNewList().forEach(g => { if (!aiData.genres.some(x => x.toLowerCase() === g.toLowerCase())) aiData.genres.push(g); });   // gêneros novos criados por você
+  aiData.genres.sort((a, b) => a.localeCompare(b));
+  aiRender();
+}
+function aiRender() {
+  if (!aiData) return;
+  const s = aiData.stats, l = s.loo;
+  $("aiStats").innerHTML = `<b>${s.unlabeled}</b> faixas sem gênero · ritmo analisado em ${s.rhythm_unlabeled} delas · pesquisa online em ${s.online_cached} (${s.online_found} encontradas) · <b>${s.with_suggestion}</b> com sugestão<br>`
+    + (s.model_n >= 30 ? `Modelo de ritmo: ${s.model_n} faixas de ${s.model_genres} gêneros` + (l && l.acc != null ? ` · acerto estimado ${pct(l.acc)}% nas suas faixas (sempre chutar o gênero mais comum daria ${pct(l.baseline)}%)` : "")
+      : `Modelo de ritmo ainda sem base: precisa de pelo menos 30 faixas já classificadas com ritmo analisado (tem ${s.model_n}). Rode "Analisar ritmo".`);
+  const items = aiData.items.filter(x => !$("aiOnly").checked || x.suggestions.length).slice(0, 400);
+  const opts = x => { const sg = new Set(x.suggestions.map(v => v.genre));
+    return `<option value="">— deixar sem gênero —</option><option value="__new__">＋ Novo gênero…</option>` + x.suggestions.map(v => `<option value="${esc(v.genre)}">${esc(v.genre)} (${pct(v.score)}%)${v.new ? " · novo" : ""}</option>`).join("")
+      + `<optgroup label="Outros gêneros">${aiData.genres.filter(g => !sg.has(g)).map(g => `<option>${esc(g)}</option>`).join("")}</optgroup>`; };
+  $("aiRows").innerHTML = items.map(x => { const top = x.suggestions[0];
+    return `<tr data-id="${x.id}"><td><input type="checkbox" class="aiCk"></td><td><button class="pv" data-pv="${x.id}" ${x.available ? "" : "disabled"}>▶</button></td>
+      <td>${esc(x.artist ? x.artist + " — " : "")}${esc(x.title)}</td><td class="num">${x.bpm ?? "—"}</td><td class="sub" style="margin:0">${esc(x.rhythm || "ainda sem análise de ritmo")}</td>
+      <td><select class="aiSel" data-score="${top ? top.score : 0}">${opts(x)}</select>${top ? `<span class="conf ${confCls(top.score)}">${pct(top.score)}%</span>` : ""}</td>
+      <td>${(top ? top.why : []).map(w => `<span class="why" title="${esc(w.text)}">${esc(w.src)}: ${esc(w.text)}</span>`).join("")}</td></tr>`; }).join("")
+    || '<tr><td colspan="7" class="emptyrow">Nenhuma sugestão ainda. Rode a análise de ritmo e/ou a pesquisa na internet.</td></tr>';
+  // seleciona por padrão a melhor sugestão
+  document.querySelectorAll("#aiRows tr").forEach((tr, i) => { const top = items[i].suggestions[0]; if (top) tr.querySelector("select").value = top.genre; });
+  aiSelCount();
+}
+function aiSelCount() { $("aiSel").textContent = document.querySelectorAll(".aiCk:checked").length + " selecionada(s)"; }
+const aiNewKey = "dj.aiNewGenres";
+const aiNewList = () => { try { return JSON.parse(localStorage.getItem(aiNewKey) || "[]"); } catch (e) { return []; } };
+function aiAddGenre(name) {                         // cria um gênero novo e o oferece em todas as linhas
+  name = (name || "").trim().replace(/\s+/g, " "); if (!name) return null;
+  const ex = aiData.genres.find(g => g.toLowerCase() === name.toLowerCase()); if (ex) return ex;
+  aiData.genres.push(name); aiData.genres.sort((a, b) => a.localeCompare(b));
+  localStorage.setItem(aiNewKey, JSON.stringify([...new Set([...aiNewList(), name])]));
+  document.querySelectorAll("#aiRows .aiSel optgroup").forEach(og => { const o = document.createElement("option"); o.textContent = name; og.appendChild(o); });
+  return name;
+}
+$("aiRows").addEventListener("change", e => {
+  const el = e.target;
+  if (el.classList.contains("aiSel")) {
+    if (el.value === "__new__") { const g = aiAddGenre(prompt("Nome do novo gênero:")); el.value = g || el.dataset.prev || ""; }
+    el.dataset.prev = el.value;
+    el.closest("tr").querySelector(".aiCk").checked = !!el.value;
+  }
+  aiSelCount();
+});
+$("aiRows").addEventListener("click", e => { const b = e.target.closest("[data-pv]"); if (b) prevToggle(b.dataset.pv); });
+$("aiOnly").onchange = aiRender;
+$("aiMark").onclick = () => { const min = (+$("aiMin").value || 0) / 100;
+  document.querySelectorAll("#aiRows tr").forEach(tr => { const s = tr.querySelector("select"); tr.querySelector(".aiCk").checked = !!s.value && +s.dataset.score >= min; }); aiSelCount(); };
+$("aiApply").onclick = async () => {
+  const items = [...document.querySelectorAll("#aiRows tr")].filter(tr => tr.querySelector(".aiCk").checked && tr.querySelector("select").value && tr.querySelector("select").value !== "__new__")
+    .map(tr => ({id: tr.dataset.id, genre: tr.querySelector("select").value}));
+  if (!items.length) return toast("Marque as faixas e escolha o gênero", true);
+  if (!confirm(`Aplicar o gênero a ${items.length} faixa(s)? Isso só muda o app, não o Rekordbox nem os arquivos.`)) return;
+  await fetch("/api/genre-ai/accept", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items})});
+  toast(`${items.length} gênero(s) aplicados`); await load(); aiLoad();
+};
+async function aiStatus() {
+  let s; try { s = await (await fetch("/api/genre-ai/status")).json(); } catch (e) { return null; }
+  const r = s.rhythm, o = s.online;
+  $("aiRStat").textContent = r.running ? `analisando… ${r.done}/${r.total}` : r.total ? `último lote: ${r.done}/${r.total}${r.errors ? ` (${r.errors} erro(s))` : ""}` : "";
+  $("aiOStat").textContent = (o.running ? `pesquisando… ${o.done}/${o.total} · ${o.found} encontradas` : o.total ? `último lote: ${o.found} encontradas em ${o.done} pesquisadas` : "") + (o.message ? ` · ⚠ ${o.message}` : "");
+  $("aiStop").style.display = o.running ? "" : "none"; $("aiRhythm").disabled = r.running; $("aiOnline").disabled = o.running;
+  return s;
+}
+async function aiPoll() {
+  if (aiTimer) return;
+  let was = true;
+  aiTimer = setInterval(async () => {
+    const s = await aiStatus(); if (!s) return;
+    const r = s.rhythm, o = s.online;
+    if (!r.running && !o.running) { clearInterval(aiTimer); aiTimer = null; if (was) aiLoad(); }
+    else if (aiData && (r.done + o.done) % 25 === 0) aiLoad();
+  }, 2000);
+}
+$("aiRhythm").onclick = async () => {
+  const r = await (await fetch("/api/genre-ai/rhythm?limit=1500", {method: "POST"})).json();
+  if (r.queued) { toast(`Analisando o ritmo de ${r.queued} faixa(s)…`); aiPoll(); }
+  else if (r.scanning) toast(`As ${r.known} faixas já lidas estão analisadas. As pastas importadas ainda estão sendo lidas (${r.scan.done}/${r.scan.total}); quando terminar, clique de novo.`, true);
+  else toast(`Nada novo para analisar: as ${r.known} faixas disponíveis já têm o ritmo analisado.`);
+  aiStatus();
+};
+$("aiOnline").onclick = async () => {
+  const r = await (await fetch("/api/genre-ai/online?limit=150", {method: "POST"})).json();
+  if (r.queued) { toast(`Pesquisando ${r.queued} de ${r.pending} faixa(s) na internet…`); aiPoll(); }
+  else if (r.unlabeled === 0) toast("Não há faixas sem gênero.");
+  else toast("Nenhuma faixa sem gênero tem artista/título pesquisável que ainda não tenha sido consultada.", true);
+  aiStatus();
+};
+$("aiStop").onclick = () => fetch("/api/genre-ai/online/stop", {method: "POST"});
 const clearDrop = () => document.querySelectorAll("#sRows tr").forEach(r => r.classList.remove("drop-above", "drop-below", "dragging"));
 const dropPos = (e, tr) => { const b = tr.getBoundingClientRect(); return e.clientY < b.top + b.height / 2 ? 0 : 1; };
 $("sRows").addEventListener("dragstart", e => { const tr = e.target.closest("tr"); if (!tr) return; dragI = +tr.dataset.i;
@@ -1114,14 +1332,16 @@ async function loadGenres() {
   });
 }
 function tab(name) {
-  $("genPane").classList.toggle("hide", name !== "gen"); $("setPane").classList.toggle("hide", name !== "set");
+  $("genPane").classList.toggle("hide", name !== "gen"); $("setPane").classList.toggle("hide", name !== "set"); $("aiPane").classList.toggle("hide", name !== "ai");
+  $("tabAi").classList.toggle("on", name === "ai");
   $("libPane").classList.toggle("hide", name !== "lib");
   $("tabSet").classList.toggle("on", name === "set"); $("tabGen").classList.toggle("on", name === "gen");
-  renderSide();
+  renderSide(); miniUpdate();
+  if (name === "ai") aiLoad();
   if (name === "gen") loadGenres(); if (name === "set") refreshSet(); if (name === "lib") drawWave();
 }
 $("tabLib").onclick = () => { plSel = null; dirSel = null; sortK = "title"; sortDir = 1; tab("lib"); render(); };
-$("tabGen").onclick = () => tab("gen"); $("tabSet").onclick = () => tab("set");
+$("tabAi").onclick = () => tab("ai"); $("tabGen").onclick = () => tab("gen"); $("tabSet").onclick = () => tab("set");
 function setSide(collapsed) {
   document.querySelector("aside").classList.toggle("collapsed", collapsed);
   localStorage.setItem("dj.sideCollapsed", collapsed ? "1" : "0");

@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 import os
 import threading
 
-from . import analysis, folders, gridtools, library, loudness, setbuilder, sets, waveform
+from . import analysis, folders, genre_ai, gridtools, library, loudness, setbuilder, sets, waveform
 
 app = FastAPI(title="DJ Assistant")
 STATIC = Path(__file__).parent / "static"
@@ -26,7 +26,9 @@ _scan_lock = threading.Lock()
 
 def _merge() -> list[dict]:
     known = {t["path"].lower() for t in _rb}
-    return _rb + [t for t in _folder_tracks if t["path"].lower() not in known]
+    out = _rb + [t for t in _folder_tracks if t["path"].lower() not in known]
+    genre_ai.apply_track_genres(out)   # gêneros que você aceitou faixa a faixa
+    return out
 
 
 def tracks(reload: bool = False) -> list[dict]:
@@ -197,6 +199,7 @@ def api_genre_map(raw: str = Body(...), genre: str = Body("")):
     ov = library.load_overrides()
     for t in tracks():
         t["genre"] = library.norm_genre(t["genre_raw"], ov)
+    genre_ai.apply_track_genres(tracks())
     return {"ok": True}
 
 
@@ -267,7 +270,7 @@ def api_setbuilder(p: dict = Body(...)):
         enrich(tracks()), minutes=float(p.get("minutes") or 60), curve=p.get("curve") or "subida",
         genres=p.get("genres") or None, bpm_min=p.get("bpm_min") or None, bpm_max=p.get("bpm_max") or None,
         start_id=p.get("start_id") or None, include_offline=bool(p.get("include_offline")),
-        only_ids=p.get("ids") or None)
+        only_ids=p.get("ids") or None, energy_min=p.get("energy_min") or None, energy_max=p.get("energy_max") or None)
 
 
 @app.get("/api/sets")
@@ -292,7 +295,15 @@ def api_sets_delete(sid: str):
 @app.post("/api/setbuilder/evaluate")
 def api_set_evaluate(p: dict = Body(...)):
     return setbuilder.evaluate(enrich(tracks()), [str(i) for i in p.get("ids", [])], p.get("curve") or "subida",
-                               int(p.get("pool") or 0))
+                               int(p.get("pool") or 0), p.get("scale_ids") or None)
+
+
+@app.post("/api/setbuilder/replace")
+def api_set_replace(p: dict = Body(...)):
+    """Sugere faixas para substituir a da posição `index` do set."""
+    return setbuilder.candidates(enrich(tracks()), [str(i) for i in p.get("ids", [])], int(p.get("index", 0)),
+                                 p.get("curve") or "subida", p.get("allowed") or None,
+                                 bool(p.get("include_offline")), int(p.get("limit") or 40))
 
 
 @app.post("/api/setbuilder/export")
@@ -320,6 +331,57 @@ def api_set_export_vdj(p: dict = Body(...)):
         lines += [f"#EXTINF:{int(t.get('duration') or 0)},{t.get('artist') or ''} - {t.get('title') or ''}", win(t)]
     return Response("\n".join(lines) + "\n", media_type="audio/x-mpegurl; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=set.m3u8"})
+
+
+@app.get("/api/genre-ai")
+def api_genre_ai():
+    """Sugestões de gênero para as faixas sem gênero (ritmo + internet + pistas da biblioteca)."""
+    return genre_ai.suggest(enrich(tracks()), library.GENRE_ALIASES)
+
+
+@app.get("/api/genre-ai/status")
+def api_genre_ai_status():
+    return {"rhythm": genre_ai.rhythm_job.status(), "online": genre_ai.online_job.status()}
+
+
+@app.post("/api/genre-ai/rhythm")
+def api_genre_ai_rhythm(limit: int = 1500):
+    """Analisa o ritmo (compasso em 16 passos) por lotes: primeiro as sem gênero, depois as classificadas (que ensinam o modelo)."""
+    ts = [t for t in tracks() if os.path.exists(t["path"])]
+    ordered = [t for t in ts if t["genre"] == "Sem gênero"] + [t for t in ts if t["genre"] != "Sem gênero"]
+    done = genre_ai._read(genre_ai.RHYTHM)
+    paths = [t["path"] for t in ordered if t["path"] not in done][:max(1, min(limit, 20000))]
+    started = genre_ai.rhythm_job.start(paths) if paths else False
+    return {"started": started, "queued": len(paths), "known": len(ts), "scanning": _scan["running"],
+            "scan": dict(_scan), **genre_ai.rhythm_job.status()}
+
+
+@app.post("/api/genre-ai/online")
+def api_genre_ai_online(limit: int = 150):
+    """Pesquisa artista + título no iTunes e MusicBrainz (só esses dois textos saem do computador)."""
+    unl = [t for t in enrich(tracks()) if t["genre"] == "Sem gênero"]
+    cache = genre_ai._read(genre_ai.ONLINE)
+    queued = sum(1 for t in unl if t["path"] not in cache and genre_ai.query_for(t))
+    started = genre_ai.online_job.start(unl, max(1, min(limit, 1000))) if queued else False
+    return {"started": started, "queued": min(queued, limit), "pending": queued, "unlabeled": len(unl),
+            "scanning": _scan["running"], **genre_ai.online_job.status()}
+
+
+@app.post("/api/genre-ai/online/stop")
+def api_genre_ai_online_stop():
+    genre_ai.online_job.stop.set()
+    return {"ok": True}
+
+
+@app.post("/api/genre-ai/accept")
+def api_genre_ai_accept(p: dict = Body(...)):
+    by_id = {t["id"]: t for t in tracks()}
+    items = [(by_id[str(i["id"])]["path"], (i.get("genre") or "").strip()) for i in p.get("items", []) if str(i.get("id")) in by_id]
+    genre_ai.set_track_genres(items)
+    for t in tracks():
+        t["genre"] = library.norm_genre(t["genre_raw"])
+    genre_ai.apply_track_genres(tracks())
+    return {"ok": True, "applied": len(items)}
 
 
 @app.get("/api/audio/{tid}")

@@ -1,5 +1,21 @@
 # Histórico de mudanças
 
+## 0.3.0 — 2026-12-03
+
+Identificação de gêneros e montador de sets mais completo.
+
+- **Identificar gêneros** (Ferramentas): sugere o gênero das faixas "sem gênero" combinando três fontes, e mostra de onde veio cada sugestão.
+  - *Ritmo do áudio*: padrão de kick, caixa e hi-hat de um compasso (16 passos), tipo de compasso e BPM, comparado por vizinhos mais próximos com as faixas já classificadas. A tela mostra o acerto estimado (validação leave-one-out) contra o chute do gênero mais comum.
+  - *Internet*: iTunes Search e MusicBrainz por artista e título, em lotes, com nova tentativa em respostas 429/503. Só esses dois textos saem do computador.
+  - *Pistas da biblioteca*: hashtags no título, outras faixas do mesmo artista e da mesma pasta.
+  - Aceite em lote por nível de confiança, gêneros novos (**＋ Novo gênero…**) e prévia de áudio. Os gêneros aceitos ficam em `data/track_genres.json`, por faixa.
+  - Os botões explicam quando não há nada a processar (ex.: pastas importadas ainda sendo lidas).
+- **Montar set**:
+  - ▶ em cada faixa para ouvir, com barra de player (linha do tempo, ±10 s, ±30 s, 25/50/75%).
+  - ⇄ para **substituir** uma faixa: lista as melhores alternativas para a posição (nota da transição com a anterior e a seguinte), com prévia e opção de buscar na biblioteca inteira.
+  - **Energia mínima/máxima** (1–10) como filtro do conjunto elegível; a curva passa a escalar pelo conjunto elegível também na reavaliação.
+- **Correção**: o editor de pastas e a leitura das pastas importadas deixaram de travar a página.
+
 ## 0.2.0 — 2026-12-02
 
 Importação de pastas, uso sem Rekordbox, exportação para o VirtualDJ e montador com várias origens.
